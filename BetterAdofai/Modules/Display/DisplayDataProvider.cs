@@ -14,8 +14,31 @@ namespace BetterAdofai.Modules.Display
             get
             {
                 var ctrl = scrController.instance;
+                var conductor = scrConductor.instance;
                 var lm = scrLevelMaker.instance;
-                return ctrl != null && lm != null && lm.listFloors != null && lm.listFloors.Count > 0;
+
+                if (ctrl == null || conductor == null || lm == null || lm.listFloors == null || lm.listFloors.Count == 0)
+                {
+                    return false;
+                }
+
+                // 메뉴/월드 선택 화면(gameworld == false)에서는 숨기고 실제 플레이/진행 중인 레벨에서만 표시합니다.
+                if (!ctrl.gameworld)
+                {
+                    return false;
+                }
+
+                if (ADOBase.isLevelSelect || ADOBase.isCLS)
+                {
+                    return false;
+                }
+
+                if (scnEditor.instance != null && !scnEditor.instance.playMode)
+                {
+                    return false;
+                }
+
+                return true;
             }
         }
 
