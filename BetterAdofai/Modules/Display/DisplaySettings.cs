@@ -23,6 +23,7 @@ namespace BetterAdofai.Modules.Display
     {
         public bool PresetsInitialized { get; set; }
         public bool OnlyInGame { get; set; } = true;
+        public string DefaultFontName { get; set; } = FontManager.DefaultFontName;
         public List<DisplayItem> Items { get; set; } = new List<DisplayItem>();
 
         public void EnsureDefaultPresets()

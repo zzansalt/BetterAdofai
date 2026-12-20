@@ -42,6 +42,7 @@ namespace BetterAdofai.Modules.Display
 
         private bool _viewsDirty = true;
         private bool _showPlaceholders;
+        private bool _showFontSettings;
         private int _fontPickerIndex = -1;
         private string _fontSearch = string.Empty;
         private Vector2 _fontScrollPos;
@@ -137,6 +138,15 @@ namespace BetterAdofai.Modules.Display
             GUILayout.EndHorizontal();
 
             GUILayout.BeginHorizontal();
+            if (GUILayout.Button(_showFontSettings ? "폰트 설정창 닫기" : "폰트 설정창 열기", GUILayout.ExpandWidth(false)))
+            {
+                _showFontSettings = !_showFontSettings;
+                _fontPickerIndex = -1;
+                if (_showFontSettings)
+                {
+                    FontManager.RefreshInstalledFonts();
+                }
+            }
             if (GUILayout.Button(_showPlaceholders ? "플레이스홀더 목록 숨기기" : "플레이스홀더 목록 보기", GUILayout.ExpandWidth(false)))
             {
                 _showPlaceholders = !_showPlaceholders;
@@ -149,6 +159,11 @@ namespace BetterAdofai.Modules.Display
                 _viewsDirty = true;
             }
             GUILayout.EndHorizontal();
+
+            if (_showFontSettings)
+            {
+                DrawFontSettingsWindow();
+            }
 
             if (_showPlaceholders)
             {
@@ -282,32 +297,25 @@ namespace BetterAdofai.Modules.Display
 
             GUILayout.BeginHorizontal();
             GUILayout.Label("폰트", GUILayout.Width(70f));
-            string currentFont = string.IsNullOrEmpty(item.FontName) ? FontManager.DefaultFontName : item.FontName;
+            string currentFont = string.IsNullOrEmpty(item.FontName) ? Settings.DefaultFontName : item.FontName;
             string editedFont = GUILayout.TextField(currentFont, GUILayout.Width(160f));
             if (editedFont != currentFont)
             {
                 item.FontName = editedFont;
                 _viewsDirty = true;
             }
-            if (GUILayout.Button(_fontPickerIndex == index ? "닫기" : "목록", GUILayout.Width(48f)))
+            if (GUILayout.Button(_fontPickerIndex == index ? "닫기" : "선택", GUILayout.Width(48f)))
             {
+                _showFontSettings = true;
                 _fontPickerIndex = _fontPickerIndex == index ? -1 : index;
-                if (_fontPickerIndex == index)
-                {
-                    FontManager.RefreshInstalledFonts();
-                }
+                FontManager.RefreshInstalledFonts();
             }
-            if (GUILayout.Button("써라운드", GUILayout.Width(72f)))
+            if (GUILayout.Button("기본", GUILayout.Width(48f)))
             {
-                item.FontName = FontManager.DefaultFontName;
+                item.FontName = Settings.DefaultFontName;
                 _viewsDirty = true;
             }
             GUILayout.EndHorizontal();
-
-            if (_fontPickerIndex == index)
-            {
-                DrawFontPicker(item);
-            }
 
             GUILayout.BeginHorizontal();
             GUILayout.Label("글자 크기", GUILayout.Width(70f));
@@ -361,17 +369,56 @@ namespace BetterAdofai.Modules.Display
             return slider;
         }
 
-        private void DrawFontPicker(DisplayItem item)
+        private void DrawFontSettingsWindow()
         {
-            GUILayout.BeginVertical(GUI.skin.box);
+            DisplayItem targetItem = _fontPickerIndex >= 0 && _fontPickerIndex < Settings.Items.Count
+                ? Settings.Items[_fontPickerIndex]
+                : null;
+
+            string targetLabel = targetItem != null ? $"항목: {targetItem.Name}" : "기본 폰트 (전체)";
+            string activeFont = targetItem != null
+                ? (string.IsNullOrEmpty(targetItem.FontName) ? Settings.DefaultFontName : targetItem.FontName)
+                : (string.IsNullOrEmpty(Settings.DefaultFontName) ? FontManager.DefaultFontName : Settings.DefaultFontName);
+
+            GUILayout.BeginVertical(GUI.skin.window);
+            GUILayout.BeginHorizontal();
+            GUILayout.Label($"<b>폰트 설정창</b>  ({targetLabel})");
+            if (GUILayout.Button("닫기", GUILayout.Width(52f)))
+            {
+                _showFontSettings = false;
+                _fontPickerIndex = -1;
+            }
+            GUILayout.EndHorizontal();
+
+            GUILayout.BeginHorizontal();
+            GUILayout.Label($"현재 선택: {activeFont}");
+            if (GUILayout.Button("카페24 써라운드", GUILayout.Width(120f)))
+            {
+                ApplyFontSelection(targetItem, FontManager.DefaultFontName);
+            }
+            if (targetItem == null && GUILayout.Button("모든 항목에 적용", GUILayout.Width(120f)))
+            {
+                ApplyFontToAll(activeFont);
+            }
+            if (targetItem != null && GUILayout.Button("기본 폰트 대상으로 전환", GUILayout.Width(150f)))
+            {
+                _fontPickerIndex = -1;
+            }
+            GUILayout.EndHorizontal();
+
             GUILayout.BeginHorizontal();
             GUILayout.Label("검색", GUILayout.Width(40f));
             _fontSearch = GUILayout.TextField(_fontSearch ?? string.Empty);
+            if (GUILayout.Button("새로고침", GUILayout.Width(72f)))
+            {
+                FontManager.RefreshInstalledFonts();
+            }
             GUILayout.EndHorizontal();
 
             string[] fonts = FontManager.GetInstalledFontNames();
-            _fontScrollPos = GUILayout.BeginScrollView(_fontScrollPos, GUILayout.Height(160f));
-            int shown = 0;
+            GUILayout.Label($"설치된 폰트: {fonts.Length}개");
+
+            _fontScrollPos = GUILayout.BeginScrollView(_fontScrollPos, GUILayout.Height(220f));
             for (int i = 0; i < fonts.Length; i++)
             {
                 string fontName = fonts[i];
@@ -381,26 +428,49 @@ namespace BetterAdofai.Modules.Display
                     continue;
                 }
 
-                if (GUILayout.Button(fontName, GUI.skin.button, GUILayout.ExpandWidth(true)))
+                bool isSelected = string.Equals(fontName, activeFont, StringComparison.OrdinalIgnoreCase);
+                string label = isSelected ? $"● {fontName}" : fontName;
+                if (GUILayout.Button(label, GUI.skin.button, GUILayout.ExpandWidth(true)))
                 {
-                    item.FontName = fontName;
-                    _fontPickerIndex = -1;
-                    _viewsDirty = true;
-                }
-
-                shown++;
-                if (shown >= 80)
-                {
-                    GUILayout.Label("검색어로 결과를 좁혀주세요. (최대 80개 표시)");
-                    break;
+                    ApplyFontSelection(targetItem, fontName);
                 }
             }
             GUILayout.EndScrollView();
             GUILayout.EndVertical();
+            GUILayout.Space(6f);
+        }
+
+        private void ApplyFontSelection(DisplayItem targetItem, string fontName)
+        {
+            if (targetItem != null)
+            {
+                targetItem.FontName = fontName;
+            }
+            else
+            {
+                Settings.DefaultFontName = fontName;
+                ApplyFontToAll(fontName);
+            }
+
+            _viewsDirty = true;
+        }
+
+        private void ApplyFontToAll(string fontName)
+        {
+            for (int i = 0; i < Settings.Items.Count; i++)
+            {
+                Settings.Items[i].FontName = fontName;
+            }
+
+            _viewsDirty = true;
         }
 
         private void AddItem(DisplayItem item)
         {
+            if (string.IsNullOrEmpty(item.FontName))
+            {
+                item.FontName = Settings.DefaultFontName;
+            }
             Settings.Items.Add(item);
             _expandedIndices.Add(Settings.Items.Count - 1);
             _viewsDirty = true;
