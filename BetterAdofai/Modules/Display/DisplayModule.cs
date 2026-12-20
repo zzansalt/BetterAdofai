@@ -33,19 +33,30 @@ namespace BetterAdofai.Modules.Display
             public Text Text;
             public Outline Outline;
             public Shadow Shadow;
+            public Image EditBox;
             public string LastText;
         }
 
         private readonly DisplayDataProvider _data = new DisplayDataProvider();
         private readonly List<DisplayView> _views = new List<DisplayView>();
         private readonly HashSet<int> _expandedIndices = new HashSet<int>();
+        private readonly Dictionary<DisplayItem, Vector2> _editBackupOffsets = new Dictionary<DisplayItem, Vector2>();
 
         private bool _viewsDirty = true;
         private bool _showPlaceholders;
         private bool _showFontSettings;
+        private bool _isEditingPositions;
         private int _fontPickerIndex = -1;
         private string _fontSearch = string.Empty;
         private Vector2 _fontScrollPos;
+
+        private GameObject _editOverlayObject;
+        private RectTransform _editSaveButtonRect;
+        private RectTransform _editCancelButtonRect;
+        private Text _editStatusText;
+        private DisplayView _draggingView;
+        private Vector2 _dragStartLocalMouse;
+        private Vector2 _dragStartOffset;
 
         public override void OnOverlayInit(RectTransform root)
         {
@@ -60,6 +71,7 @@ namespace BetterAdofai.Modules.Display
 
         public override void OnOverlayDestroy()
         {
+            ExitPositionEditMode(false);
             ClearViews();
         }
 
@@ -82,7 +94,7 @@ namespace BetterAdofai.Modules.Display
 
             _data.Update(deltaTime);
 
-            bool shouldShowOverlay = !Settings.OnlyInGame || _data.IsInGame;
+            bool shouldShowOverlay = _isEditingPositions || !Settings.OnlyInGame || _data.IsInGame;
             if (OverlayRoot.gameObject.activeSelf != shouldShowOverlay)
             {
                 OverlayRoot.gameObject.SetActive(shouldShowOverlay);
@@ -114,6 +126,11 @@ namespace BetterAdofai.Modules.Display
                     view.Text.text = rendered;
                 }
             }
+
+            if (_isEditingPositions)
+            {
+                UpdatePositionEditMode();
+            }
         }
 
         public override void OnSettingsGUI()
@@ -138,6 +155,17 @@ namespace BetterAdofai.Modules.Display
             GUILayout.EndHorizontal();
 
             GUILayout.BeginHorizontal();
+            if (GUILayout.Button(_isEditingPositions ? "위치 편집 모드 닫기 (저장)" : "위치 편집 모드 열기", GUILayout.ExpandWidth(false)))
+            {
+                if (_isEditingPositions)
+                {
+                    ExitPositionEditMode(true);
+                }
+                else
+                {
+                    EnterPositionEditMode();
+                }
+            }
             if (GUILayout.Button(_showFontSettings ? "폰트 설정창 닫기" : "폰트 설정창 열기", GUILayout.ExpandWidth(false)))
             {
                 _showFontSettings = !_showFontSettings;
@@ -529,7 +557,7 @@ namespace BetterAdofai.Modules.Display
                 text.text = initialText;
                 go.SetActive(item.Enabled);
 
-                _views.Add(new DisplayView
+                var view = new DisplayView
                 {
                     Item = item,
                     GameObject = go,
@@ -538,7 +566,297 @@ namespace BetterAdofai.Modules.Display
                     Outline = outline,
                     Shadow = shadow,
                     LastText = initialText
-                });
+                };
+
+                if (_isEditingPositions)
+                {
+                    AttachEditBox(view);
+                }
+
+                _views.Add(view);
+            }
+
+            if (_isEditingPositions && _editOverlayObject != null)
+            {
+                _editOverlayObject.transform.SetAsFirstSibling();
+            }
+        }
+
+        private void EnterPositionEditMode()
+        {
+            if (_isEditingPositions || OverlayRoot == null)
+            {
+                return;
+            }
+
+            _editBackupOffsets.Clear();
+            for (int i = 0; i < Settings.Items.Count; i++)
+            {
+                var item = Settings.Items[i];
+                _editBackupOffsets[item] = new Vector2(item.OffsetX, item.OffsetY);
+            }
+
+            _isEditingPositions = true;
+            _draggingView = null;
+            OverlayRoot.gameObject.SetActive(true);
+            CreateEditOverlayUI();
+
+            for (int i = 0; i < _views.Count; i++)
+            {
+                AttachEditBox(_views[i]);
+            }
+        }
+
+        private void ExitPositionEditMode(bool save)
+        {
+            if (!_isEditingPositions)
+            {
+                return;
+            }
+
+            if (!save)
+            {
+                foreach (var pair in _editBackupOffsets)
+                {
+                    pair.Key.OffsetX = pair.Value.x;
+                    pair.Key.OffsetY = pair.Value.y;
+                }
+            }
+            else
+            {
+                Main.Modules?.SaveAllSettings();
+            }
+
+            _editBackupOffsets.Clear();
+            _draggingView = null;
+            _isEditingPositions = false;
+
+            for (int i = 0; i < _views.Count; i++)
+            {
+                if (_views[i].EditBox != null)
+                {
+                    UnityEngine.Object.Destroy(_views[i].EditBox.gameObject);
+                    _views[i].EditBox = null;
+                }
+            }
+
+            if (_editOverlayObject != null)
+            {
+                UnityEngine.Object.Destroy(_editOverlayObject);
+                _editOverlayObject = null;
+                _editSaveButtonRect = null;
+                _editCancelButtonRect = null;
+                _editStatusText = null;
+            }
+
+            _viewsDirty = true;
+        }
+
+        private void CreateEditOverlayUI()
+        {
+            if (_editOverlayObject != null)
+            {
+                UnityEngine.Object.Destroy(_editOverlayObject);
+            }
+
+            Font uiFont = FontManager.GetFont(FontManager.DefaultFontName, 20);
+
+            _editOverlayObject = new GameObject("Display_PositionEditOverlay", typeof(RectTransform), typeof(Image));
+            _editOverlayObject.transform.SetParent(OverlayRoot, false);
+            _editOverlayObject.transform.SetAsFirstSibling();
+
+            var bgRect = _editOverlayObject.GetComponent<RectTransform>();
+            bgRect.anchorMin = Vector2.zero;
+            bgRect.anchorMax = Vector2.one;
+            bgRect.offsetMin = Vector2.zero;
+            bgRect.offsetMax = Vector2.zero;
+
+            var bgImage = _editOverlayObject.GetComponent<Image>();
+            bgImage.color = new Color(0f, 0f, 0f, 0.35f);
+            bgImage.raycastTarget = false;
+
+            var bar = new GameObject("Toolbar", typeof(RectTransform), typeof(Image));
+            bar.transform.SetParent(_editOverlayObject.transform, false);
+            var barRect = bar.GetComponent<RectTransform>();
+            barRect.anchorMin = new Vector2(0.5f, 1f);
+            barRect.anchorMax = new Vector2(0.5f, 1f);
+            barRect.pivot = new Vector2(0.5f, 1f);
+            barRect.anchoredPosition = new Vector2(0f, -20f);
+            barRect.sizeDelta = new Vector2(760f, 56f);
+
+            var barImage = bar.GetComponent<Image>();
+            barImage.color = new Color(0.08f, 0.08f, 0.1f, 0.9f);
+            barImage.raycastTarget = false;
+
+            var labelObj = new GameObject("StatusLabel", typeof(RectTransform), typeof(Text));
+            labelObj.transform.SetParent(bar.transform, false);
+            var labelRect = labelObj.GetComponent<RectTransform>();
+            labelRect.anchorMin = new Vector2(0f, 0f);
+            labelRect.anchorMax = new Vector2(1f, 1f);
+            labelRect.offsetMin = new Vector2(18f, 0f);
+            labelRect.offsetMax = new Vector2(-240f, 0f);
+
+            _editStatusText = labelObj.GetComponent<Text>();
+            _editStatusText.font = uiFont;
+            _editStatusText.fontSize = 18;
+            _editStatusText.alignment = TextAnchor.MiddleLeft;
+            _editStatusText.color = Color.white;
+            _editStatusText.raycastTarget = false;
+            _editStatusText.text = "위치 편집 모드 — 항목을 드래그해 이동 (ESC: 저장 후 닫기)";
+
+            _editSaveButtonRect = CreateToolbarButton(bar.transform, "저장 후 닫기", new Vector2(-128f, 0f),
+                new Color(0.18f, 0.56f, 0.34f, 1f), uiFont);
+            _editCancelButtonRect = CreateToolbarButton(bar.transform, "취소", new Vector2(-16f, 0f),
+                new Color(0.58f, 0.2f, 0.2f, 1f), uiFont);
+        }
+
+        private static RectTransform CreateToolbarButton(Transform parent, string label, Vector2 anchoredPos, Color bgColor, Font font)
+        {
+            var btnObj = new GameObject($"Btn_{label}", typeof(RectTransform), typeof(Image));
+            btnObj.transform.SetParent(parent, false);
+            var rect = btnObj.GetComponent<RectTransform>();
+            rect.anchorMin = new Vector2(1f, 0.5f);
+            rect.anchorMax = new Vector2(1f, 0.5f);
+            rect.pivot = new Vector2(1f, 0.5f);
+            rect.anchoredPosition = anchoredPos;
+            rect.sizeDelta = new Vector2(104f, 36f);
+
+            var img = btnObj.GetComponent<Image>();
+            img.color = bgColor;
+            img.raycastTarget = false;
+
+            var txtObj = new GameObject("Text", typeof(RectTransform), typeof(Text));
+            txtObj.transform.SetParent(btnObj.transform, false);
+            var txtRect = txtObj.GetComponent<RectTransform>();
+            txtRect.anchorMin = Vector2.zero;
+            txtRect.anchorMax = Vector2.one;
+            txtRect.offsetMin = Vector2.zero;
+            txtRect.offsetMax = Vector2.zero;
+
+            var txt = txtObj.GetComponent<Text>();
+            txt.font = font;
+            txt.fontSize = 16;
+            txt.alignment = TextAnchor.MiddleCenter;
+            txt.color = Color.white;
+            txt.raycastTarget = false;
+            txt.text = label;
+
+            return rect;
+        }
+
+        private void AttachEditBox(DisplayView view)
+        {
+            if (view.EditBox != null)
+            {
+                return;
+            }
+
+            var boxObj = new GameObject("EditBox", typeof(RectTransform), typeof(Image));
+            boxObj.transform.SetParent(view.Rect, false);
+            boxObj.transform.SetAsFirstSibling();
+
+            var boxRect = boxObj.GetComponent<RectTransform>();
+            Vector2 anchor = GetAnchorVector(view.Item.Anchor);
+            boxRect.anchorMin = anchor;
+            boxRect.anchorMax = anchor;
+            boxRect.pivot = anchor;
+            boxRect.anchoredPosition = Vector2.zero;
+            boxRect.sizeDelta = GetViewHitSize(view);
+
+            var img = boxObj.GetComponent<Image>();
+            img.color = new Color(0.25f, 0.6f, 1f, 0.25f);
+            img.raycastTarget = false;
+
+            view.EditBox = img;
+        }
+
+        private static Vector2 GetViewHitSize(DisplayView view)
+        {
+            float width = Mathf.Max(140f, view.Text.preferredWidth + 24f);
+            float height = Mathf.Max(36f, view.Text.preferredHeight + 12f);
+            return new Vector2(width, height);
+        }
+
+        private void UpdatePositionEditMode()
+        {
+            if (Input.GetKeyDown(KeyCode.Escape))
+            {
+                ExitPositionEditMode(true);
+                return;
+            }
+
+            for (int i = 0; i < _views.Count; i++)
+            {
+                var view = _views[i];
+                if (view.EditBox != null && view.GameObject.activeSelf)
+                {
+                    view.EditBox.rectTransform.sizeDelta = GetViewHitSize(view);
+                }
+            }
+
+            Vector2 screenPos = Input.mousePosition;
+
+            if (Input.GetMouseButtonDown(0))
+            {
+                if (_editSaveButtonRect != null && RectTransformUtility.RectangleContainsScreenPoint(_editSaveButtonRect, screenPos, null))
+                {
+                    ExitPositionEditMode(true);
+                    return;
+                }
+
+                if (_editCancelButtonRect != null && RectTransformUtility.RectangleContainsScreenPoint(_editCancelButtonRect, screenPos, null))
+                {
+                    ExitPositionEditMode(false);
+                    return;
+                }
+
+                for (int i = _views.Count - 1; i >= 0; i--)
+                {
+                    var view = _views[i];
+                    if (!view.GameObject.activeSelf || view.EditBox == null)
+                    {
+                        continue;
+                    }
+
+                    if (RectTransformUtility.RectangleContainsScreenPoint(view.EditBox.rectTransform, screenPos, null))
+                    {
+                        _draggingView = view;
+                        RectTransformUtility.ScreenPointToLocalPointInRectangle(OverlayRoot, screenPos, null, out _dragStartLocalMouse);
+                        _dragStartOffset = new Vector2(view.Item.OffsetX, view.Item.OffsetY);
+                        view.EditBox.color = new Color(0.25f, 0.85f, 0.55f, 0.42f);
+                        break;
+                    }
+                }
+            }
+
+            if (_draggingView != null && Input.GetMouseButton(0))
+            {
+                RectTransformUtility.ScreenPointToLocalPointInRectangle(OverlayRoot, screenPos, null, out Vector2 currentLocalMouse);
+                Vector2 delta = currentLocalMouse - _dragStartLocalMouse;
+                Vector2 newOffset = _dragStartOffset + delta;
+
+                _draggingView.Item.OffsetX = Mathf.Round(newOffset.x);
+                _draggingView.Item.OffsetY = Mathf.Round(newOffset.y);
+                _draggingView.Rect.anchoredPosition = new Vector2(_draggingView.Item.OffsetX, _draggingView.Item.OffsetY);
+
+                if (_editStatusText != null)
+                {
+                    _editStatusText.text = $"이동 중: {_draggingView.Item.Name}  (X: {_draggingView.Item.OffsetX}, Y: {_draggingView.Item.OffsetY})";
+                }
+            }
+
+            if (_draggingView != null && Input.GetMouseButtonUp(0))
+            {
+                if (_draggingView.EditBox != null)
+                {
+                    _draggingView.EditBox.color = new Color(0.25f, 0.6f, 1f, 0.25f);
+                }
+
+                _draggingView = null;
+                if (_editStatusText != null)
+                {
+                    _editStatusText.text = "위치 편집 모드 — 항목을 드래그해 이동 (ESC: 저장 후 닫기)";
+                }
             }
         }
 
