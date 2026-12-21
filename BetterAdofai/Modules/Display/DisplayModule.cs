@@ -61,10 +61,6 @@ namespace BetterAdofai.Modules.Display
         public override void OnOverlayInit(RectTransform root)
         {
             Settings.EnsureDefaultPresets();
-            if (Main.ModEntry != null)
-            {
-                FontManager.EnsureDefaultFontInstalled(Main.ModEntry.Path);
-            }
             _viewsDirty = true;
             RebuildViews();
         }
@@ -80,11 +76,6 @@ namespace BetterAdofai.Modules.Display
             if (OverlayRoot == null)
             {
                 return;
-            }
-
-            if (FontManager.ProcessPendingUpdates())
-            {
-                _viewsDirty = true;
             }
 
             if (_viewsDirty)
@@ -406,7 +397,7 @@ namespace BetterAdofai.Modules.Display
             string targetLabel = targetItem != null ? $"항목: {targetItem.Name}" : "기본 폰트 (전체)";
             string activeFont = targetItem != null
                 ? (string.IsNullOrEmpty(targetItem.FontName) ? Settings.DefaultFontName : targetItem.FontName)
-                : (string.IsNullOrEmpty(Settings.DefaultFontName) ? FontManager.DefaultFontName : Settings.DefaultFontName);
+                : (string.IsNullOrEmpty(Settings.DefaultFontName) ? FontManager.DefaultFontId : Settings.DefaultFontName);
 
             GUILayout.BeginVertical(GUI.skin.window);
             GUILayout.BeginHorizontal();
@@ -422,7 +413,7 @@ namespace BetterAdofai.Modules.Display
             GUILayout.Label($"현재 선택: {activeFont}");
             if (GUILayout.Button("카페24 써라운드", GUILayout.Width(120f)))
             {
-                ApplyFontSelection(targetItem, FontManager.DefaultFontName);
+                ApplyFontSelection(targetItem, FontManager.DefaultFontId);
             }
             if (targetItem == null && GUILayout.Button("모든 항목에 적용", GUILayout.Width(120f)))
             {
@@ -659,7 +650,7 @@ namespace BetterAdofai.Modules.Display
                 UnityEngine.Object.Destroy(_editOverlayObject);
             }
 
-            Font uiFont = FontManager.GetFont(FontManager.DefaultFontName, 20);
+            Font uiFont = FontManager.GetFont(FontManager.DefaultFontId, 20);
 
             _editOverlayObject = new GameObject("Display_PositionEditOverlay", typeof(RectTransform), typeof(Image));
             _editOverlayObject.transform.SetParent(OverlayRoot, false);

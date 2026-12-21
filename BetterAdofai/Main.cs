@@ -34,7 +34,7 @@ namespace BetterAdofai
                 OnSettingsChanged = SaveGeneralSettings
             };
 
-            FontManager.EnsureDefaultFontInstalled(modEntry.Path);
+            FontManager.Initialize(modEntry.Path);
 
             modEntry.OnToggle = OnToggle;
             modEntry.OnGUI = OnGUI;
@@ -77,7 +77,6 @@ namespace BetterAdofai
 
         private static void OnUpdate(UnityModManager.ModEntry modEntry, float dt)
         {
-            FontManager.ProcessPendingUpdates();
             Modules.OnUpdate(dt);
         }
 

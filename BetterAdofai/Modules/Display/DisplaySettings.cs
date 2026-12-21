@@ -12,7 +12,7 @@ namespace BetterAdofai.Modules.Display
         public TextAnchor Anchor { get; set; } = TextAnchor.UpperLeft;
         public float OffsetX { get; set; } = 24f;
         public float OffsetY { get; set; } = -24f;
-        public string FontName { get; set; } = FontManager.DefaultFontName;
+        public string FontName { get; set; } = FontManager.DefaultFontId;
         public int FontSize { get; set; } = 28;
         public string ColorHex { get; set; } = "#FFFFFF";
         public bool Outline { get; set; } = true;
@@ -23,7 +23,7 @@ namespace BetterAdofai.Modules.Display
     {
         public bool PresetsInitialized { get; set; }
         public bool OnlyInGame { get; set; } = true;
-        public string DefaultFontName { get; set; } = FontManager.DefaultFontName;
+        public string DefaultFontName { get; set; } = FontManager.DefaultFontId;
         public List<DisplayItem> Items { get; set; } = new List<DisplayItem>();
 
         public void EnsureDefaultPresets()

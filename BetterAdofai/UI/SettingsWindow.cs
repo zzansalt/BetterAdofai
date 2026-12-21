@@ -110,9 +110,7 @@ namespace BetterAdofai.UI
 
         private void DrawGeneralTab(GeneralSettings general)
         {
-            string currentFont = string.IsNullOrWhiteSpace(general.FontName)
-                ? FontManager.DefaultFontName
-                : general.FontName;
+            string currentFont = FontManager.NormalizeFontId(general.FontName);
 
             // 폰트 섹션
             GUILayout.BeginVertical(_theme.Section);

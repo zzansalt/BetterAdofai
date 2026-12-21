@@ -1,124 +1,82 @@
 using System;
 using System.Collections.Generic;
 using System.IO;
-using System.Net;
 using System.Runtime.InteropServices;
-using System.Threading;
-using Microsoft.Win32;
 using UnityEngine;
 
 namespace BetterAdofai.Core
 {
-    public enum FontInstallState
-    {
-        Idle,
-        Downloading,
-        Ready,
-        Failed
-    }
-
     /// <summary>
-    /// OS 폰트 조회, 캐싱 및 기본 한글 폰트(카페24 써라운드) 자동 설치를 관리합니다.
+    /// 모드 내장 기본 폰트(카페24 써라운드), 게임 폰트, OS 설치 폰트의 조회 및 캐싱을 관리합니다.
     /// </summary>
     public static class FontManager
     {
-        public const string DefaultFontName = "Cafe24 Ssurround";
-        private const string DefaultFontFileName = "Cafe24Ssurround.ttf";
-        private const string DefaultFontRegistryName = "Cafe24 Ssurround (TrueType)";
-        private const string DefaultFontDownloadUrl =
-            "https://raw.githubusercontent.com/fonts-archive/Cafe24Ssurround/main/Cafe24Ssurround.ttf";
-
+        public const string DefaultFontId = "Default";
+        public const string GameFontId = "GameFont";
+        private const string BundledFontFileName = "Cafe24Ssurround-v2.0.ttf";
         private const uint FR_PRIVATE = 0x10;
-        private const int MinimumValidFontBytes = 100 * 1024;
-
-        private static readonly string[] FallbackCandidates =
-        {
-            DefaultFontName,
-            "Cafe24 Ssurround OTF",
-            "Malgun Gothic",
-            "Noto Sans CJK KR",
-            "Noto Sans KR",
-            "NanumGothic",
-            "Apple SD Gothic Neo",
-            "Arial"
-        };
 
         private static readonly Dictionary<string, Font> FontCache =
             new Dictionary<string, Font>(StringComparer.OrdinalIgnoreCase);
 
+        private static string _bundledFontPath;
+        private static Font _bundledFont;
         private static string[] _installedFonts;
-        private static int _downloadStarted;
-        private static volatile FontInstallState _state = FontInstallState.Idle;
-        private static volatile string _pendingRegisterPath;
-        private static volatile bool _fontsUpdated;
+        private static HashSet<string> _installedFontSet;
 
         [DllImport("gdi32.dll", CharSet = CharSet.Unicode)]
         private static extern int AddFontResourceExW(string lpszFilename, uint fl, IntPtr pdv);
 
-        public static FontInstallState State => _state;
-
-        /// <summary>
-        /// 메인 스레드에서 호출되어 백그라운드 설치 완료 후 폰트 등록 및 캐시 갱신을 처리합니다.
-        /// 변경 사항이 있으면 true를 반환합니다.
-        /// </summary>
-        public static bool ProcessPendingUpdates()
+        public static void Initialize(string modPath)
         {
-            bool changed = false;
-
-            string registerPath = Interlocked.Exchange(ref _pendingRegisterPath, null);
-            if (!string.IsNullOrEmpty(registerPath) && File.Exists(registerPath))
+            if (string.IsNullOrEmpty(modPath))
             {
-                TryAddFontToProcess(registerPath);
-                RefreshInstalledFonts();
-                FontCache.Clear();
-                changed = true;
+                return;
             }
 
-            if (_fontsUpdated)
+            string path = Path.Combine(modPath, "Font", BundledFontFileName);
+            if (!File.Exists(path))
             {
-                _fontsUpdated = false;
-                RefreshInstalledFonts();
-                FontCache.Clear();
-                changed = true;
+                Main.ModEntry?.Logger.Warning($"[FontManager] 기본 폰트 파일을 찾을 수 없습니다: {path}");
+                return;
             }
 
-            return changed;
+            _bundledFontPath = path;
+            TryAddFontToProcess(path);
+            LoadBundledFont();
         }
 
-        public static void EnsureDefaultFontInstalled(string modPath, bool forceRetry = false)
+        public static string NormalizeFontId(string fontId)
         {
-            if (IsFontInstalled(DefaultFontName))
+            if (string.IsNullOrWhiteSpace(fontId) ||
+                string.Equals(fontId, DefaultFontId, StringComparison.OrdinalIgnoreCase) ||
+                string.Equals(fontId, "Cafe24 Ssurround", StringComparison.OrdinalIgnoreCase))
             {
-                _state = FontInstallState.Ready;
-                return;
+                return DefaultFontId;
             }
 
-            string existingPath = FindLocalDefaultFont(modPath);
-            if (existingPath != null)
+            if (string.Equals(fontId, GameFontId, StringComparison.OrdinalIgnoreCase))
             {
-                TryAddFontToProcess(existingPath);
-                TryInstallToUserFonts(existingPath);
-                RefreshInstalledFonts();
-                FontCache.Clear();
-                _state = FontInstallState.Ready;
-                _fontsUpdated = true;
-                return;
+                return GameFontId;
             }
 
-            if (!forceRetry && Interlocked.CompareExchange(ref _downloadStarted, 1, 0) != 0)
+            return fontId.Trim();
+        }
+
+        public static string GetDisplayName(string fontId)
+        {
+            string id = NormalizeFontId(fontId);
+            if (id == DefaultFontId)
             {
-                return;
+                return "기본 (카페24 써라운드)";
             }
 
-            if (forceRetry)
+            if (id == GameFontId)
             {
-                Interlocked.Exchange(ref _downloadStarted, 1);
+                return "게임 폰트";
             }
 
-            _state = FontInstallState.Downloading;
-
-            string fontsDir = Path.Combine(modPath, "Fonts");
-            ThreadPool.QueueUserWorkItem(_ => DownloadAndInstallDefaultFont(fontsDir));
+            return id;
         }
 
         public static string[] GetInstalledFontNames()
@@ -136,6 +94,7 @@ namespace BetterAdofai.Core
             string[] names = Font.GetOSInstalledFontNames() ?? new string[0];
             Array.Sort(names, StringComparer.OrdinalIgnoreCase);
             _installedFonts = names;
+            _installedFontSet = new HashSet<string>(names, StringComparer.OrdinalIgnoreCase);
         }
 
         public static bool IsFontInstalled(string fontName)
@@ -145,152 +104,147 @@ namespace BetterAdofai.Core
                 return false;
             }
 
-            string[] names = GetInstalledFontNames();
-            for (int i = 0; i < names.Length; i++)
+            if (_installedFontSet == null)
             {
-                if (string.Equals(names[i], fontName, StringComparison.OrdinalIgnoreCase))
+                RefreshInstalledFonts();
+            }
+
+            return _installedFontSet.Contains(fontName);
+        }
+
+        public static Font GetBundledDefaultFont()
+        {
+            if (_bundledFont != null)
+            {
+                return _bundledFont;
+            }
+
+            LoadBundledFont();
+            return _bundledFont;
+        }
+
+        public static Font GetGameFont()
+        {
+            try
+            {
+                FontData data = RDString.GetFontDataForLanguage(RDString.language);
+                if (data.font != null)
                 {
-                    return true;
+                    return data.font;
+                }
+            }
+            catch
+            {
+                // Ignore if called before RDString is initialized.
+            }
+
+            return GUI.skin != null ? GUI.skin.font : null;
+        }
+
+        public static Font GetFont(string fontId, int baseSize = 16)
+        {
+            string id = NormalizeFontId(fontId);
+
+            if (id == DefaultFontId)
+            {
+                Font bundled = GetBundledDefaultFont();
+                if (bundled != null)
+                {
+                    return bundled;
+                }
+            }
+            else if (id == GameFontId)
+            {
+                Font gameFont = GetGameFont();
+                if (gameFont != null)
+                {
+                    return gameFont;
+                }
+            }
+            else
+            {
+                if (FontCache.TryGetValue(id, out Font cached) && cached != null)
+                {
+                    return cached;
+                }
+
+                if (IsFontInstalled(id))
+                {
+                    try
+                    {
+                        // Unity 6 IMGUI에서는 단일 OS 폰트 오버로드만 안정적으로 동작합니다.
+                        Font osFont = Font.CreateDynamicFontFromOSFont(id, baseSize);
+                        if (osFont != null)
+                        {
+                            FontCache[id] = osFont;
+                            return osFont;
+                        }
+                    }
+                    catch
+                    {
+                        // Fall through to bundled / game font.
+                    }
                 }
             }
 
-            return false;
+            return GetBundledDefaultFont() ?? GetGameFont() ?? Resources.GetBuiltinResource<Font>("Arial.ttf");
         }
 
-        public static Font GetFont(string requestedFontName, int baseSize = 24)
+        /// <summary>
+        /// 폰트 목록 미리보기용 Font를 반환합니다. 실패 시 null을 반환해 기본 폰트로 표시합니다.
+        /// </summary>
+        public static Font GetPreviewFont(string fontId)
         {
-            string key = string.IsNullOrWhiteSpace(requestedFontName)
-                ? DefaultFontName
-                : requestedFontName.Trim();
+            string id = NormalizeFontId(fontId);
 
-            if (FontCache.TryGetValue(key, out Font cached) && cached != null)
+            if (id == DefaultFontId)
+            {
+                return GetBundledDefaultFont();
+            }
+
+            if (id == GameFontId)
+            {
+                return GetGameFont();
+            }
+
+            if (FontCache.TryGetValue(id, out Font cached))
             {
                 return cached;
             }
 
-            var candidates = new List<string>(FallbackCandidates.Length + 1) { key };
-            for (int i = 0; i < FallbackCandidates.Length; i++)
-            {
-                if (!string.Equals(FallbackCandidates[i], key, StringComparison.OrdinalIgnoreCase))
-                {
-                    candidates.Add(FallbackCandidates[i]);
-                }
-            }
-
-            Font font = Font.CreateDynamicFontFromOSFont(candidates.ToArray(), baseSize);
-            if (font == null)
-            {
-                font = Resources.GetBuiltinResource<Font>("Arial.ttf");
-            }
-
-            FontCache[key] = font;
-            return font;
-        }
-
-        private static void DownloadAndInstallDefaultFont(string fontsDir)
-        {
-            string targetPath = Path.Combine(fontsDir, DefaultFontFileName);
-            string tempPath = targetPath + ".tmp";
-
-            try
-            {
-                Directory.CreateDirectory(fontsDir);
-                ServicePointManager.SecurityProtocol |= SecurityProtocolType.Tls12;
-
-                using (var client = new WebClient())
-                {
-                    client.Headers[HttpRequestHeader.UserAgent] = "BetterAdofai/0.1";
-                    client.DownloadFile(DefaultFontDownloadUrl, tempPath);
-                }
-
-                if (!IsValidTrueTypeFile(tempPath))
-                {
-                    throw new InvalidDataException("다운로드된 폰트 파일이 올바르지 않습니다.");
-                }
-
-                if (File.Exists(targetPath))
-                {
-                    File.Replace(tempPath, targetPath, null);
-                }
-                else
-                {
-                    File.Move(tempPath, targetPath);
-                }
-
-                string registeredPath = TryInstallToUserFonts(targetPath) ?? targetPath;
-                _pendingRegisterPath = registeredPath;
-                _state = FontInstallState.Ready;
-            }
-            catch (Exception ex)
-            {
-                TryDelete(tempPath);
-                _state = FontInstallState.Failed;
-                Main.ModEntry?.Logger.Warning($"[FontManager] 카페24 써라운드 설치 실패: {ex.Message}");
-            }
-        }
-
-        private static string FindLocalDefaultFont(string modPath)
-        {
-            string userFontPath = GetUserFontPath();
-            if (!string.IsNullOrEmpty(userFontPath) && IsValidTrueTypeFile(userFontPath))
-            {
-                return userFontPath;
-            }
-
-            string modFontPath = Path.Combine(modPath, "Fonts", DefaultFontFileName);
-            if (IsValidTrueTypeFile(modFontPath))
-            {
-                return modFontPath;
-            }
-
-            return null;
-        }
-
-        private static string TryInstallToUserFonts(string sourcePath)
-        {
-            try
-            {
-                string userFontPath = GetUserFontPath();
-                if (string.IsNullOrEmpty(userFontPath))
-                {
-                    return null;
-                }
-
-                string userFontsDir = Path.GetDirectoryName(userFontPath);
-                if (!Directory.Exists(userFontsDir))
-                {
-                    Directory.CreateDirectory(userFontsDir);
-                }
-
-                if (!string.Equals(sourcePath, userFontPath, StringComparison.OrdinalIgnoreCase))
-                {
-                    File.Copy(sourcePath, userFontPath, true);
-                }
-
-                using (var key = Registry.CurrentUser.OpenSubKey(
-                    @"Software\Microsoft\Windows NT\CurrentVersion\Fonts", true))
-                {
-                    key?.SetValue(DefaultFontRegistryName, userFontPath, RegistryValueKind.String);
-                }
-
-                return userFontPath;
-            }
-            catch (Exception ex)
-            {
-                Main.ModEntry?.Logger.Warning($"[FontManager] 사용자 폰트 폴더 등록 실패: {ex.Message}");
-                return null;
-            }
-        }
-
-        private static string GetUserFontPath()
-        {
-            string localAppData = Environment.GetFolderPath(Environment.SpecialFolder.LocalApplicationData);
-            if (string.IsNullOrEmpty(localAppData))
+            if (!IsFontInstalled(id))
             {
                 return null;
             }
 
-            return Path.Combine(localAppData, "Microsoft", "Windows", "Fonts", DefaultFontFileName);
+            try
+            {
+                Font osFont = Font.CreateDynamicFontFromOSFont(id, 14);
+                FontCache[id] = osFont;
+                return osFont;
+            }
+            catch
+            {
+                FontCache[id] = null;
+                return null;
+            }
+        }
+
+        private static void LoadBundledFont()
+        {
+            if (_bundledFont != null || string.IsNullOrEmpty(_bundledFontPath) || !File.Exists(_bundledFontPath))
+            {
+                return;
+            }
+
+            try
+            {
+                _bundledFont = new Font(_bundledFontPath);
+            }
+            catch (Exception ex)
+            {
+                Main.ModEntry?.Logger.Warning($"[FontManager] 번들 폰트 로드 실패: {ex.Message}");
+            }
         }
 
         private static void TryAddFontToProcess(string path)
@@ -302,51 +256,9 @@ namespace BetterAdofai.Core
                     AddFontResourceExW(path, FR_PRIVATE, IntPtr.Zero);
                 }
             }
-            catch (Exception ex)
-            {
-                Main.ModEntry?.Logger.Warning($"[FontManager] 런타임 폰트 로드 실패: {ex.Message}");
-            }
-        }
-
-        private static bool IsValidTrueTypeFile(string path)
-        {
-            if (!File.Exists(path))
-            {
-                return false;
-            }
-
-            var info = new FileInfo(path);
-            if (info.Length < MinimumValidFontBytes)
-            {
-                return false;
-            }
-
-            byte[] header = new byte[4];
-            using (var fs = File.OpenRead(path))
-            {
-                if (fs.Read(header, 0, 4) < 4)
-                {
-                    return false;
-                }
-            }
-
-            bool isTtf = header[0] == 0x00 && header[1] == 0x01 && header[2] == 0x00 && header[3] == 0x00;
-            bool isOtf = header[0] == (byte)'O' && header[1] == (byte)'T' && header[2] == (byte)'T' && header[3] == (byte)'O';
-            return isTtf || isOtf;
-        }
-
-        private static void TryDelete(string path)
-        {
-            try
-            {
-                if (File.Exists(path))
-                {
-                    File.Delete(path);
-                }
-            }
             catch
             {
-                // Ignore cleanup failure on temporary download file.
+                // Non-fatal; Unity new Font(path) still loads the file directly.
             }
         }
     }

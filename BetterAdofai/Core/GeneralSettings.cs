@@ -5,7 +5,7 @@ namespace BetterAdofai.Core
     /// </summary>
     public sealed class GeneralSettings : ModuleSettings
     {
-        public string FontName { get; set; } = FontManager.DefaultFontName;
+        public string FontName { get; set; } = FontManager.DefaultFontId;
         public string AccentHex { get; set; } = "#7C8CFF";
     }
 }
