@@ -99,6 +99,8 @@
         <Compile Include="Modules\Display\DisplaySettings.cs"/>
         <Compile Include="Properties\AssemblyInfo.cs"/>
         <Compile Include="UI\OverlayManager.cs"/>
+        <Compile Include="UI\SettingsTheme.cs"/>
+        <Compile Include="UI\SettingsWindow.cs"/>
     </ItemGroup>
     <ItemGroup>
         <None Include="Info.json">
