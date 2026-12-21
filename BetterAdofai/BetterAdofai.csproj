@@ -88,6 +88,7 @@
     </ItemGroup>
     <ItemGroup>
         <Compile Include="Core\FontManager.cs"/>
+        <Compile Include="Core\GeneralSettings.cs"/>
         <Compile Include="Core\ModModule.cs"/>
         <Compile Include="Core\ModuleManager.cs"/>
         <Compile Include="Core\ModulePatchAttribute.cs"/>

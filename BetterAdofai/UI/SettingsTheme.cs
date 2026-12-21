@@ -6,215 +6,198 @@ using UnityEngine;
 namespace BetterAdofai.UI
 {
     /// <summary>
-    /// UMM IMGUI용 둥근 모서리 9-슬라이스 다크 테마 스타일 캐시.
+    /// UMM 설정창용 둥근 섹션·탭·토글·리스트 스타일 캐시.
     /// </summary>
     public sealed class SettingsTheme : IDisposable
     {
         private readonly List<Texture2D> _textures = new List<Texture2D>();
-        private Font _font;
-        private bool _initialized;
+        private string _cacheKey;
 
-        public GUIStyle Card { get; private set; }
         public GUIStyle Title { get; private set; }
-        public GUIStyle DropdownHeader { get; private set; }
-        public GUIStyle HeaderTitle { get; private set; }
-        public GUIStyle HeaderValue { get; private set; }
-        public GUIStyle HeaderChevron { get; private set; }
-        public GUIStyle DropdownBody { get; private set; }
-        public GUIStyle SearchField { get; private set; }
-        public GUIStyle SearchPlaceholder { get; private set; }
-        public GUIStyle ListBox { get; private set; }
-        public GUIStyle ListRow { get; private set; }
-        public GUIStyle ListRowSelected { get; private set; }
-        public GUIStyle MutedLabel { get; private set; }
+        public GUIStyle Section { get; private set; }
+        public GUIStyle ListContainer { get; private set; }
+        public GUIStyle RowName { get; private set; }
+        public GUIStyle RowDesc { get; private set; }
+        public GUIStyle Value { get; private set; }
+        public GUIStyle TabOn { get; private set; }
+        public GUIStyle TabOff { get; private set; }
+        public GUIStyle PillOn { get; private set; }
+        public GUIStyle PillOff { get; private set; }
+        public GUIStyle SegOn { get; private set; }
+        public GUIStyle SegOff { get; private set; }
+        public GUIStyle Button { get; private set; }
+        public GUIStyle ListOn { get; private set; }
+        public GUIStyle ListOff { get; private set; }
+        public GUIStyle InputField { get; private set; }
+        public GUIStyle InputPlaceholder { get; private set; }
 
-        public void EnsureInitialized()
+        public void EnsureReady(string accentHex, string fontName, int fontRevision)
         {
-            if (_initialized)
+            string normalizedAccent = string.IsNullOrWhiteSpace(accentHex) ? "#7C8CFF" : accentHex.Trim();
+            string normalizedFont = string.IsNullOrWhiteSpace(fontName) ? FontManager.DefaultFontName : fontName.Trim();
+            string key = normalizedAccent + "|" + normalizedFont + "|" + fontRevision;
+
+            if (Title != null && _cacheKey == key)
             {
                 return;
             }
 
-            _initialized = true;
-            _font = FontManager.GetFont(FontManager.DefaultFontName, 16);
-            BuildStyles();
-        }
+            ReleaseTextures();
+            _cacheKey = key;
 
-        public void RefreshFont()
-        {
-            _font = FontManager.GetFont(FontManager.DefaultFontName, 16);
-            if (_initialized)
-            {
-                ApplyFont(_font);
-            }
-        }
+            Color accent = ParseAccent(normalizedAccent);
+            float luminance = 0.299f * accent.r + 0.587f * accent.g + 0.114f * accent.b;
+            Color onAccentText = luminance > 0.6f ? new Color(0.08f, 0.08f, 0.10f, 1f) : Color.white;
 
-        private void BuildStyles()
-        {
-            var cardBg = MakeRoundedRect(48, 16, Hex(0x18, 0x18, 0x1B, 245), Hex(0xFF, 0xFF, 0xFF, 22), 1.5f);
-            var headerNormal = MakeRoundedRect(36, 10, Hex(0x23, 0x23, 0x28, 255), Hex(0xFF, 0xFF, 0xFF, 26), 1.25f);
-            var headerHover = MakeRoundedRect(36, 10, Hex(0x2B, 0x2B, 0x31, 255), Hex(0xFF, 0xFF, 0xFF, 40), 1.25f);
-            var bodyBg = MakeRoundedRect(40, 12, Hex(0x1E, 0x1E, 0x22, 255), Hex(0xFF, 0xFF, 0xFF, 20), 1.25f);
-            var searchNormal = MakeRoundedRect(32, 8, Hex(0x14, 0x14, 0x17, 255), Hex(0xFF, 0xFF, 0xFF, 26), 1.25f);
-            var searchFocus = MakeRoundedRect(32, 8, Hex(0x14, 0x14, 0x17, 255), Hex(0x6E, 0x9E, 0xDC, 180), 1.5f);
-            var listBg = MakeRoundedRect(36, 10, Hex(0x15, 0x15, 0x18, 255), Hex(0xFF, 0xFF, 0xFF, 18), 1.0f);
-            var rowNormal = MakeRoundedRect(28, 8, Hex(0x20, 0x20, 0x25, 255), Hex(0xFF, 0xFF, 0xFF, 16), 1.0f);
-            var rowHover = MakeRoundedRect(28, 8, Hex(0x2C, 0x2C, 0x33, 255), Hex(0xFF, 0xFF, 0xFF, 34), 1.0f);
-            var rowSelected = MakeRoundedRect(28, 8, Hex(0x2A, 0x45, 0x66, 255), Hex(0x6E, 0x9E, 0xDC, 140), 1.25f);
-
-            var primaryText = Hex(0xF4, 0xF4, 0xF6, 255);
-            var secondaryText = Hex(0xA1, 0xA1, 0xAA, 255);
-            var mutedText = Hex(0x71, 0x71, 0x7A, 255);
-
-            Card = new GUIStyle
-            {
-                normal = { background = cardBg },
-                border = new RectOffset(16, 16, 16, 16),
-                padding = new RectOffset(20, 20, 20, 20),
-                margin = new RectOffset(0, 0, 4, 8)
-            };
+            Color panelBg = new Color(0.11f, 0.115f, 0.13f, 1f);
+            Color insetBg = new Color(0.08f, 0.085f, 0.10f, 1f);
+            Color controlBg = new Color(0.20f, 0.21f, 0.24f, 1f);
+            Color listRowBg = new Color(0.16f, 0.165f, 0.19f, 1f);
+            Color textPrimary = new Color(0.92f, 0.93f, 0.95f, 1f);
+            Color textMuted = new Color(0.62f, 0.64f, 0.68f, 1f);
+            Color textOff = new Color(0.70f, 0.72f, 0.76f, 1f);
 
             Title = new GUIStyle(GUI.skin.label)
             {
-                font = _font,
-                fontSize = 20,
-                alignment = TextAnchor.MiddleLeft,
-                normal = { textColor = primaryText },
-                padding = new RectOffset(2, 2, 0, 4),
-                margin = new RectOffset(0, 0, 0, 12)
+                fontSize = 18,
+                fontStyle = FontStyle.Normal,
+                alignment = TextAnchor.MiddleLeft
             };
+            Title.normal.textColor = accent;
 
-            DropdownHeader = new GUIStyle
-            {
-                normal = { background = headerNormal, textColor = primaryText },
-                hover = { background = headerHover, textColor = primaryText },
-                active = { background = headerHover, textColor = primaryText },
-                border = new RectOffset(10, 10, 10, 10),
-                padding = new RectOffset(14, 14, 8, 8),
-                margin = new RectOffset(0, 0, 0, 0),
-                fixedHeight = 42f
-            };
+            Section = MakeBoxStyle(panelBg, 8, 12, 10);
+            ListContainer = MakeBoxStyle(insetBg, 8, 6, 6);
+            ListContainer.margin = new RectOffset(0, 0, 4, 0);
 
-            HeaderTitle = new GUIStyle(GUI.skin.label)
+            RowName = new GUIStyle(GUI.skin.label)
             {
-                font = _font,
                 fontSize = 14,
-                alignment = TextAnchor.MiddleLeft,
-                normal = { textColor = primaryText },
-                margin = new RectOffset(0, 0, 0, 0),
-                padding = new RectOffset(0, 0, 0, 0)
+                fontStyle = FontStyle.Normal,
+                wordWrap = false
             };
+            RowName.normal.textColor = textPrimary;
 
-            HeaderValue = new GUIStyle(GUI.skin.label)
+            RowDesc = new GUIStyle(GUI.skin.label)
             {
-                font = _font,
                 fontSize = 12,
-                alignment = TextAnchor.MiddleRight,
-                normal = { textColor = secondaryText },
-                margin = new RectOffset(0, 8, 0, 0),
-                padding = new RectOffset(0, 0, 0, 0)
+                fontStyle = FontStyle.Normal,
+                wordWrap = true
             };
+            RowDesc.normal.textColor = textMuted;
 
-            HeaderChevron = new GUIStyle(GUI.skin.label)
+            Value = new GUIStyle(GUI.skin.label)
             {
-                font = _font,
-                fontSize = 15,
-                alignment = TextAnchor.MiddleCenter,
-                normal = { textColor = primaryText },
-                margin = new RectOffset(0, 0, 0, 0),
-                padding = new RectOffset(0, 0, 0, 0),
-                fixedWidth = 20f
-            };
-
-            DropdownBody = new GUIStyle
-            {
-                normal = { background = bodyBg },
-                border = new RectOffset(12, 12, 12, 12),
-                padding = new RectOffset(12, 12, 12, 12),
-                margin = new RectOffset(0, 0, 6, 0)
-            };
-
-            SearchField = new GUIStyle(GUI.skin.textField)
-            {
-                font = _font,
                 fontSize = 13,
-                alignment = TextAnchor.MiddleLeft,
-                normal = { background = searchNormal, textColor = primaryText },
-                hover = { background = searchNormal, textColor = primaryText },
-                focused = { background = searchFocus, textColor = primaryText },
-                active = { background = searchFocus, textColor = primaryText },
-                border = new RectOffset(8, 8, 8, 8),
-                padding = new RectOffset(12, 12, 6, 6),
-                margin = new RectOffset(0, 0, 0, 10),
-                fixedHeight = 36f
+                fontStyle = FontStyle.Normal,
+                alignment = TextAnchor.MiddleRight
             };
+            Value.normal.textColor = textPrimary;
 
-            SearchPlaceholder = new GUIStyle(GUI.skin.label)
+            TabOn = MakeButtonStyle(accent, onAccentText, 8, 96);
+            TabOff = MakeButtonStyle(controlBg, textPrimary, 8, 96);
+
+            PillOn = MakeButtonStyle(accent, onAccentText, 12, 64);
+            PillOff = MakeButtonStyle(controlBg, textOff, 12, 64);
+
+            SegOn = MakeButtonStyle(accent, onAccentText, 10, 92);
+            SegOff = MakeButtonStyle(controlBg, textOff, 10, 92);
+
+            Button = MakeButtonStyle(controlBg, textPrimary, 8, 0);
+
+            ListOn = MakeButtonStyle(accent, onAccentText, 6, 0);
+            ListOn.alignment = TextAnchor.MiddleLeft;
+            ListOn.padding = new RectOffset(12, 12, 6, 6);
+
+            ListOff = MakeButtonStyle(listRowBg, textPrimary, 6, 0);
+            ListOff.alignment = TextAnchor.MiddleLeft;
+            ListOff.padding = new RectOffset(12, 12, 6, 6);
+
+            InputField = new GUIStyle(GUI.skin.textField)
             {
-                font = _font,
                 fontSize = 13,
+                fontStyle = FontStyle.Normal,
                 alignment = TextAnchor.MiddleLeft,
-                normal = { textColor = mutedText },
-                padding = new RectOffset(12, 12, 6, 6)
+                border = new RectOffset(6, 6, 6, 6),
+                padding = new RectOffset(10, 10, 6, 6),
+                margin = new RectOffset(0, 4, 2, 2)
             };
+            Texture2D inputBg = MakeRoundedTexture(insetBg, 6);
+            Texture2D inputFocusBg = MakeRoundedTexture(new Color(0.11f, 0.12f, 0.15f, 1f), 6);
+            InputField.normal.background = inputBg;
+            InputField.hover.background = inputBg;
+            InputField.focused.background = inputFocusBg;
+            InputField.active.background = inputFocusBg;
+            InputField.normal.textColor = textPrimary;
+            InputField.hover.textColor = textPrimary;
+            InputField.focused.textColor = textPrimary;
+            InputField.active.textColor = textPrimary;
 
-            ListBox = new GUIStyle
+            InputPlaceholder = new GUIStyle(GUI.skin.label)
             {
-                normal = { background = listBg },
-                border = new RectOffset(10, 10, 10, 10),
-                padding = new RectOffset(8, 8, 8, 8),
-                margin = new RectOffset(0, 0, 0, 0)
-            };
-
-            ListRow = new GUIStyle
-            {
-                font = _font,
                 fontSize = 13,
+                fontStyle = FontStyle.Normal,
                 alignment = TextAnchor.MiddleLeft,
-                normal = { background = rowNormal, textColor = primaryText },
-                hover = { background = rowHover, textColor = primaryText },
-                active = { background = rowSelected, textColor = primaryText },
-                border = new RectOffset(8, 8, 8, 8),
-                padding = new RectOffset(12, 12, 6, 6),
-                margin = new RectOffset(0, 0, 0, 6),
-                fixedHeight = 34f,
-                clipping = TextClipping.Clip
+                padding = new RectOffset(10, 10, 6, 6)
             };
+            InputPlaceholder.normal.textColor = new Color(0.48f, 0.50f, 0.55f, 1f);
 
-            ListRowSelected = new GUIStyle(ListRow)
+            // Unity OS 동적 폰트에서 한글이 깨지지 않도록 모든 스타일에 동일한 일반(Normal) 폰트를 지정합니다.
+            Font uiFont = FontManager.GetFont(normalizedFont, 15);
+            if (uiFont != null)
             {
-                normal = { background = rowSelected, textColor = primaryText },
-                hover = { background = rowSelected, textColor = primaryText },
-                active = { background = rowSelected, textColor = primaryText }
-            };
+                GUIStyle[] allStyles =
+                {
+                    Title, RowName, RowDesc, Value,
+                    TabOn, TabOff, PillOn, PillOff, SegOn, SegOff,
+                    Button, ListOn, ListOff, InputField, InputPlaceholder
+                };
 
-            MutedLabel = new GUIStyle(GUI.skin.label)
-            {
-                font = _font,
-                fontSize = 12,
-                alignment = TextAnchor.MiddleLeft,
-                normal = { textColor = mutedText },
-                padding = new RectOffset(4, 4, 4, 0),
-                margin = new RectOffset(0, 0, 4, 0)
-            };
+                for (int i = 0; i < allStyles.Length; i++)
+                {
+                    allStyles[i].font = uiFont;
+                }
+            }
         }
 
-        private void ApplyFont(Font font)
+        private GUIStyle MakeBoxStyle(Color bg, int radius, int padX, int padY)
         {
-            Title.font = font;
-            HeaderTitle.font = font;
-            HeaderValue.font = font;
-            HeaderChevron.font = font;
-            SearchField.font = font;
-            SearchPlaceholder.font = font;
-            ListRow.font = font;
-            ListRowSelected.font = font;
-            MutedLabel.font = font;
+            var s = new GUIStyle(GUI.skin.box);
+            s.normal.background = MakeRoundedTexture(bg, radius);
+            s.border = new RectOffset(radius, radius, radius, radius);
+            s.padding = new RectOffset(padX, padX, padY, padY);
+            s.margin = new RectOffset(4, 4, 4, 4);
+            return s;
         }
 
-        private Texture2D MakeRoundedRect(int size, float radius, Color32 fill, Color32 border, float borderWidth)
+        private GUIStyle MakeButtonStyle(Color bg, Color fg, int radius, int fixedWidth)
         {
-            var tex = new Texture2D(size, size, TextureFormat.ARGB32, false)
+            var hoverBg = new Color(
+                Mathf.Min(1f, bg.r + 0.06f),
+                Mathf.Min(1f, bg.g + 0.06f),
+                Mathf.Min(1f, bg.b + 0.06f),
+                bg.a);
+
+            var s = new GUIStyle(GUI.skin.button);
+            s.normal.background = MakeRoundedTexture(bg, radius);
+            s.hover.background = MakeRoundedTexture(hoverBg, radius);
+            s.active.background = s.hover.background;
+            s.border = new RectOffset(radius, radius, radius, radius);
+            s.normal.textColor = fg;
+            s.hover.textColor = fg;
+            s.active.textColor = fg;
+            s.alignment = TextAnchor.MiddleCenter;
+            s.fontStyle = FontStyle.Normal;
+            s.fontSize = 13;
+            s.padding = new RectOffset(12, 12, 6, 6);
+            s.margin = new RectOffset(2, 2, 2, 2);
+            s.fixedWidth = fixedWidth;
+            return s;
+        }
+
+        private Texture2D MakeRoundedTexture(Color color, int radius)
+        {
+            int size = radius * 2 + 4;
+            var tex = new Texture2D(size, size, TextureFormat.RGBA32, false)
             {
                 wrapMode = TextureWrapMode.Clamp,
                 filterMode = FilterMode.Bilinear,
@@ -232,21 +215,9 @@ namespace BetterAdofai.UI
                     float dx = Mathf.Max(Mathf.Abs(x - half) - innerHalf, 0f);
                     float dy = Mathf.Max(Mathf.Abs(y - half) - innerHalf, 0f);
                     float dist = Mathf.Sqrt(dx * dx + dy * dy) - radius;
+                    float cov = Mathf.Clamp01(0.5f - dist);
 
-                    float alphaOuter = Mathf.Clamp01(0.5f - dist);
-                    if (alphaOuter <= 0f)
-                    {
-                        pixels[y * size + x] = new Color32(0, 0, 0, 0);
-                        continue;
-                    }
-
-                    float borderFactor = Mathf.Clamp01(dist + borderWidth + 0.5f);
-                    Color cFill = fill;
-                    Color cBorder = border;
-                    Color blended = Color.Lerp(cFill, cBorder, borderFactor * cBorder.a);
-                    blended.a = Mathf.Lerp(cFill.a, cBorder.a, borderFactor) * alphaOuter;
-
-                    pixels[y * size + x] = blended;
+                    pixels[y * size + x] = new Color(color.r, color.g, color.b, color.a * cov);
                 }
             }
 
@@ -256,12 +227,18 @@ namespace BetterAdofai.UI
             return tex;
         }
 
-        private static Color32 Hex(byte r, byte g, byte b, byte a)
+        private static Color ParseAccent(string hex)
         {
-            return new Color32(r, g, b, a);
+            if (ColorUtility.TryParseHtmlString(hex, out Color parsed))
+            {
+                parsed.a = 1f;
+                return parsed;
+            }
+
+            return new Color(0.486f, 0.549f, 1f, 1f);
         }
 
-        public void Dispose()
+        private void ReleaseTextures()
         {
             for (int i = 0; i < _textures.Count; i++)
             {
@@ -272,7 +249,13 @@ namespace BetterAdofai.UI
             }
 
             _textures.Clear();
-            _initialized = false;
+        }
+
+        public void Dispose()
+        {
+            ReleaseTextures();
+            Title = null;
+            _cacheKey = null;
         }
     }
 }
