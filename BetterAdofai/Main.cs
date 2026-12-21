@@ -77,11 +77,7 @@ namespace BetterAdofai
 
         private static void OnUpdate(UnityModManager.ModEntry modEntry, float dt)
         {
-            if (FontManager.ProcessPendingUpdates())
-            {
-                SettingsUI?.NotifyFontUpdated();
-            }
-
+            FontManager.ProcessPendingUpdates();
             Modules.OnUpdate(dt);
         }
 

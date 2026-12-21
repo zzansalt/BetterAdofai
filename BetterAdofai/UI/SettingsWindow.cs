@@ -18,8 +18,6 @@ namespace BetterAdofai.UI
         private readonly HashSet<string> _expandedModules = new HashSet<string>();
 
         private int _tab;
-        private int _fontRevision;
-        private bool _fontListOpen = true;
         private string _fontSearch = string.Empty;
         private Vector2 _fontScrollPos;
         private string _accentEdit;
@@ -28,21 +26,10 @@ namespace BetterAdofai.UI
         public Action<string> OnFontChanged { get; set; }
         public Action OnSettingsChanged { get; set; }
 
-        public void NotifyFontUpdated()
-        {
-            _fontRevision++;
-        }
-
         public void Draw(UnityModManager.ModEntry modEntry, GeneralSettings general, ModuleManager modules, bool isModActive)
         {
             _theme.EnsureReady(general.AccentHex);
 
-            GUILayout.BeginHorizontal();
-            GUILayout.Label("BetterAdofai  v" + modEntry.Info.Version, _theme.Title);
-            GUILayout.FlexibleSpace();
-            GUILayout.EndHorizontal();
-
-            GUILayout.Space(4f);
             GUILayout.BeginHorizontal();
             for (int i = 0; i < TabNames.Length; i++)
             {
@@ -129,25 +116,10 @@ namespace BetterAdofai.UI
 
             // 폰트 섹션
             GUILayout.BeginVertical(_theme.Section);
-            BeginRow("폰트", "현재 폰트: " + currentFont);
-            if (GUILayout.Button("카페24 써라운드", _theme.Button))
-            {
-                SetFont(general, FontManager.DefaultFontName);
-            }
-            if (GUILayout.Button(_fontListOpen ? "접기 ∧" : "선택 ∨", _fontListOpen ? _theme.SegOn : _theme.SegOff))
-            {
-                _fontListOpen = !_fontListOpen;
-                if (_fontListOpen)
-                {
-                    FontManager.RefreshInstalledFonts();
-                }
-            }
+            BeginRow("폰트", currentFont);
             EndRow();
 
-            if (_fontListOpen)
-            {
-                DrawFontPicker(general, currentFont);
-            }
+            DrawFontPicker(general, currentFont);
             GUILayout.EndVertical();
 
             // 강조 색 섹션
@@ -181,8 +153,7 @@ namespace BetterAdofai.UI
 
         private void DrawFontPicker(GeneralSettings general, string currentFont)
         {
-            GUILayout.Space(4f);
-            GUILayout.BeginHorizontal();
+            GUILayout.Space(2f);
 
             Rect searchRect = GUILayoutUtility.GetRect(
                 GUIContent.none,
@@ -201,13 +172,6 @@ namespace BetterAdofai.UI
             {
                 GUI.Label(searchRect, "검색", _theme.InputPlaceholder);
             }
-
-            if (GUILayout.Button("새로고침", _theme.Button, GUILayout.Height(30f)))
-            {
-                FontManager.RefreshInstalledFonts();
-            }
-
-            GUILayout.EndHorizontal();
 
             string[] fonts = FontManager.GetInstalledFontNames();
             int matchCount = 0;
@@ -317,7 +281,6 @@ namespace BetterAdofai.UI
             }
 
             general.FontName = fontName;
-            _fontRevision++;
             OnFontChanged?.Invoke(fontName);
             OnSettingsChanged?.Invoke();
         }
