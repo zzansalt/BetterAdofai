@@ -12,6 +12,8 @@ namespace BetterAdofai.UI
     {
         private readonly List<Texture2D> _textures = new List<Texture2D>();
         private string _cacheKey;
+        private GUIStyle _previewRowOn;
+        private GUIStyle _previewRowOff;
 
         public GUIStyle Title { get; private set; }
         public GUIStyle Section { get; private set; }
@@ -31,16 +33,18 @@ namespace BetterAdofai.UI
         public GUIStyle InputField { get; private set; }
         public GUIStyle InputPlaceholder { get; private set; }
 
-        public void EnsureReady(string accentHex)
+        public void EnsureReady(string accentHex, string fontId)
         {
             string normalizedAccent = string.IsNullOrWhiteSpace(accentHex) ? "#7C8CFF" : accentHex.Trim();
-            if (Title != null && _cacheKey == normalizedAccent)
+            string normalizedFont = FontManager.NormalizeFontId(fontId);
+            string key = normalizedAccent + "|" + normalizedFont;
+            if (Title != null && _cacheKey == key)
             {
                 return;
             }
 
             ReleaseTextures();
-            _cacheKey = normalizedAccent;
+            _cacheKey = key;
 
             Color accent = ParseAccent(normalizedAccent);
             float luminance = 0.299f * accent.r + 0.587f * accent.g + 0.114f * accent.b;
@@ -102,11 +106,11 @@ namespace BetterAdofai.UI
             Button = MakeButtonStyle(controlBg, textPrimary, 8, 0);
 
             ListOn = MakeButtonStyle(accent, onAccentText, 6, 0);
-            ListOn.alignment = TextAnchor.MiddleLeft;
+            ListOn.alignment = TextAnchor.MiddleCenter;
             ListOn.padding = new RectOffset(12, 12, 6, 6);
 
             ListOff = MakeButtonStyle(listRowBg, textPrimary, 6, 0);
-            ListOff.alignment = TextAnchor.MiddleLeft;
+            ListOff.alignment = TextAnchor.MiddleCenter;
             ListOff.padding = new RectOffset(12, 12, 6, 6);
 
             InputField = new GUIStyle(GUI.skin.textField)
@@ -137,6 +141,33 @@ namespace BetterAdofai.UI
                 padding = new RectOffset(10, 10, 6, 6)
             };
             InputPlaceholder.normal.textColor = new Color(0.48f, 0.50f, 0.55f, 1f);
+
+            Font uiFont = FontManager.GetFont(normalizedFont, 15);
+            if (uiFont != null)
+            {
+                GUIStyle[] allStyles =
+                {
+                    Title, RowName, RowDesc, Value,
+                    TabOn, TabOff, PillOn, PillOff, SegOn, SegOff,
+                    Button, ListOn, ListOff, InputField, InputPlaceholder
+                };
+
+                for (int i = 0; i < allStyles.Length; i++)
+                {
+                    allStyles[i].font = uiFont;
+                }
+            }
+
+            _previewRowOn = new GUIStyle(ListOn);
+            _previewRowOff = new GUIStyle(ListOff);
+        }
+
+        public GUIStyle GetFontRowStyle(bool selected, Font previewFont)
+        {
+            GUIStyle baseStyle = selected ? ListOn : ListOff;
+            GUIStyle target = selected ? _previewRowOn : _previewRowOff;
+            target.font = previewFont ?? baseStyle.font;
+            return target;
         }
 
         private GUIStyle MakeBoxStyle(Color bg, int radius, int padX, int padY)

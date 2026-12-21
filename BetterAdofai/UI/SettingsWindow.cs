@@ -12,6 +12,7 @@ namespace BetterAdofai.UI
     public sealed class SettingsWindow : IDisposable
     {
         private const string RepoUrl = "https://github.com/zzansalt/BetterAdofai";
+        private const string Cafe24FontsUrl = "https://fonts.cafe24.com";
         private static readonly string[] TabNames = { "일반", "모듈", "정보" };
 
         private readonly SettingsTheme _theme = new SettingsTheme();
@@ -28,7 +29,7 @@ namespace BetterAdofai.UI
 
         public void Draw(UnityModManager.ModEntry modEntry, GeneralSettings general, ModuleManager modules, bool isModActive)
         {
-            _theme.EnsureReady(general.AccentHex);
+            _theme.EnsureReady(general.AccentHex, general.FontName);
 
             GUILayout.BeginHorizontal();
             for (int i = 0; i < TabNames.Length; i++)
@@ -114,7 +115,7 @@ namespace BetterAdofai.UI
 
             // 폰트 섹션
             GUILayout.BeginVertical(_theme.Section);
-            BeginRow("폰트", currentFont);
+            BeginRow("폰트", FontManager.GetDisplayName(currentFont));
             EndRow();
 
             DrawFontPicker(general, currentFont);
@@ -177,21 +178,29 @@ namespace BetterAdofai.UI
             GUILayout.BeginVertical(_theme.ListContainer);
             _fontScrollPos = GUILayout.BeginScrollView(_fontScrollPos, false, false, GUILayout.Height(220f));
 
+            if (MatchesSearch("기본 (카페24 써라운드)") || MatchesSearch("Cafe24 Ssurround") || MatchesSearch("default"))
+            {
+                matchCount++;
+                DrawFontRow(general, FontManager.DefaultFontId, "기본 (카페24 써라운드)", currentFont == FontManager.DefaultFontId);
+            }
+
+            if (MatchesSearch("게임 폰트") || MatchesSearch("game"))
+            {
+                matchCount++;
+                DrawFontRow(general, FontManager.GameFontId, "게임 폰트", currentFont == FontManager.GameFontId);
+            }
+
             for (int i = 0; i < fonts.Length; i++)
             {
                 string fontName = fonts[i];
-                if (!string.IsNullOrEmpty(_fontSearch) &&
-                    fontName.IndexOf(_fontSearch, StringComparison.OrdinalIgnoreCase) < 0)
+                if (!MatchesSearch(fontName))
                 {
                     continue;
                 }
 
                 matchCount++;
                 bool selected = string.Equals(fontName, currentFont, StringComparison.OrdinalIgnoreCase);
-                if (GUILayout.Button(fontName, selected ? _theme.ListOn : _theme.ListOff, GUILayout.ExpandWidth(true)))
-                {
-                    SetFont(general, fontName);
-                }
+                DrawFontRow(general, fontName, fontName, selected);
             }
 
             if (matchCount == 0)
@@ -201,6 +210,22 @@ namespace BetterAdofai.UI
 
             GUILayout.EndScrollView();
             GUILayout.EndVertical();
+        }
+
+        private bool MatchesSearch(string text)
+        {
+            return string.IsNullOrEmpty(_fontSearch) ||
+                   text.IndexOf(_fontSearch, StringComparison.OrdinalIgnoreCase) >= 0;
+        }
+
+        private void DrawFontRow(GeneralSettings general, string fontId, string label, bool selected)
+        {
+            Font previewFont = FontManager.GetPreviewFont(fontId);
+            GUIStyle rowStyle = _theme.GetFontRowStyle(selected, previewFont);
+            if (GUILayout.Button(label, rowStyle, GUILayout.ExpandWidth(true)))
+            {
+                SetFont(general, fontId);
+            }
         }
 
         private void DrawModulesTab(ModuleManager modules)
@@ -266,6 +291,15 @@ namespace BetterAdofai.UI
             if (GUILayout.Button("GitHub 열기", _theme.Button))
             {
                 Application.OpenURL(RepoUrl);
+            }
+            EndRow();
+            GUILayout.EndVertical();
+
+            GUILayout.BeginVertical(_theme.Section);
+            BeginRow("폰트 라이선스", "이 모드에는 카페24(주)이 제공한 \"카페24 써라운드\" 폰트(SIL Open Font License 1.1)가 적용되어 있습니다. 전문은 모드 폴더의 Font/OFL-Cafe24Ssurround.txt에서 확인할 수 있습니다.");
+            if (GUILayout.Button("카페24 폰트", _theme.Button))
+            {
+                Application.OpenURL(Cafe24FontsUrl);
             }
             EndRow();
             GUILayout.EndVertical();
