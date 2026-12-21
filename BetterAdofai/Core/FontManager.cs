@@ -2,6 +2,7 @@ using System;
 using System.Collections.Generic;
 using System.IO;
 using System.Runtime.InteropServices;
+using TMPro;
 using UnityEngine;
 
 namespace BetterAdofai.Core
@@ -21,6 +22,7 @@ namespace BetterAdofai.Core
 
         private static string _bundledFontPath;
         private static Font _bundledFont;
+        private static bool _loggedGameFont;
         private static string[] _installedFonts;
         private static HashSet<string> _installedFontSet;
 
@@ -91,10 +93,27 @@ namespace BetterAdofai.Core
 
         public static void RefreshInstalledFonts()
         {
-            string[] names = Font.GetOSInstalledFontNames() ?? new string[0];
-            Array.Sort(names, StringComparer.OrdinalIgnoreCase);
-            _installedFonts = names;
-            _installedFontSet = new HashSet<string>(names, StringComparer.OrdinalIgnoreCase);
+            string[] rawNames = Font.GetOSInstalledFontNames() ?? new string[0];
+            var uniqueSet = new HashSet<string>(StringComparer.OrdinalIgnoreCase);
+            var uniqueList = new List<string>(rawNames.Length);
+
+            for (int i = 0; i < rawNames.Length; i++)
+            {
+                string trimmed = rawNames[i]?.Trim();
+                if (string.IsNullOrEmpty(trimmed))
+                {
+                    continue;
+                }
+
+                if (uniqueSet.Add(trimmed))
+                {
+                    uniqueList.Add(trimmed);
+                }
+            }
+
+            uniqueList.Sort(StringComparer.OrdinalIgnoreCase);
+            _installedFonts = uniqueList.ToArray();
+            _installedFontSet = uniqueSet;
         }
 
         public static bool IsFontInstalled(string fontName)
@@ -125,20 +144,57 @@ namespace BetterAdofai.Core
 
         public static Font GetGameFont()
         {
+            Font resolved = null;
+
             try
             {
                 FontData data = RDString.GetFontDataForLanguage(RDString.language);
-                if (data.font != null)
-                {
-                    return data.font;
-                }
+                resolved = ExtractSourceFont(data.fontTMP) ?? data.font;
             }
             catch
             {
                 // Ignore if called before RDString is initialized.
             }
 
-            return GUI.skin != null ? GUI.skin.font : null;
+            if (resolved == null && GUI.skin != null)
+            {
+                resolved = GUI.skin.font;
+            }
+
+            if (resolved != null && !_loggedGameFont)
+            {
+                _loggedGameFont = true;
+                Main.ModEntry?.Logger.Log($"[FontManager] GameFont resolved: {resolved.name}");
+            }
+
+            return resolved;
+        }
+
+        private static Font ExtractSourceFont(TMP_FontAsset tmpFont)
+        {
+            if (tmpFont == null)
+            {
+                return null;
+            }
+
+            if (tmpFont.sourceFontFile != null)
+            {
+                return tmpFont.sourceFontFile;
+            }
+
+            if (tmpFont.fallbackFontAssetTable != null)
+            {
+                for (int i = 0; i < tmpFont.fallbackFontAssetTable.Count; i++)
+                {
+                    TMP_FontAsset fb = tmpFont.fallbackFontAssetTable[i];
+                    if (fb != null && fb.sourceFontFile != null)
+                    {
+                        return fb.sourceFontFile;
+                    }
+                }
+            }
+
+            return null;
         }
 
         public static Font GetFont(string fontId, int baseSize = 16)
