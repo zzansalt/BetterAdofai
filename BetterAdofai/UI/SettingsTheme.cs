@@ -31,19 +31,16 @@ namespace BetterAdofai.UI
         public GUIStyle InputField { get; private set; }
         public GUIStyle InputPlaceholder { get; private set; }
 
-        public void EnsureReady(string accentHex, string fontName, int fontRevision)
+        public void EnsureReady(string accentHex)
         {
             string normalizedAccent = string.IsNullOrWhiteSpace(accentHex) ? "#7C8CFF" : accentHex.Trim();
-            string normalizedFont = string.IsNullOrWhiteSpace(fontName) ? FontManager.DefaultFontName : fontName.Trim();
-            string key = normalizedAccent + "|" + normalizedFont + "|" + fontRevision;
-
-            if (Title != null && _cacheKey == key)
+            if (Title != null && _cacheKey == normalizedAccent)
             {
                 return;
             }
 
             ReleaseTextures();
-            _cacheKey = key;
+            _cacheKey = normalizedAccent;
 
             Color accent = ParseAccent(normalizedAccent);
             float luminance = 0.299f * accent.r + 0.587f * accent.g + 0.114f * accent.b;
@@ -140,23 +137,6 @@ namespace BetterAdofai.UI
                 padding = new RectOffset(10, 10, 6, 6)
             };
             InputPlaceholder.normal.textColor = new Color(0.48f, 0.50f, 0.55f, 1f);
-
-            // Unity OS 동적 폰트에서 한글이 깨지지 않도록 모든 스타일에 동일한 일반(Normal) 폰트를 지정합니다.
-            Font uiFont = FontManager.GetFont(normalizedFont, 15);
-            if (uiFont != null)
-            {
-                GUIStyle[] allStyles =
-                {
-                    Title, RowName, RowDesc, Value,
-                    TabOn, TabOff, PillOn, PillOff, SegOn, SegOff,
-                    Button, ListOn, ListOff, InputField, InputPlaceholder
-                };
-
-                for (int i = 0; i < allStyles.Length; i++)
-                {
-                    allStyles[i].font = uiFont;
-                }
-            }
         }
 
         private GUIStyle MakeBoxStyle(Color bg, int radius, int padX, int padY)

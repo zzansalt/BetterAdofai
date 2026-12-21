@@ -35,7 +35,7 @@ namespace BetterAdofai.UI
 
         public void Draw(UnityModManager.ModEntry modEntry, GeneralSettings general, ModuleManager modules, bool isModActive)
         {
-            _theme.EnsureReady(general.AccentHex, general.FontName, _fontRevision);
+            _theme.EnsureReady(general.AccentHex);
 
             GUILayout.BeginHorizontal();
             GUILayout.Label("BetterAdofai  v" + modEntry.Info.Version, _theme.Title);
