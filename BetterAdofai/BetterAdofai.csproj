@@ -107,6 +107,12 @@
         <None Include="Info.json">
             <CopyToOutputDirectory>PreserveNewest</CopyToOutputDirectory>
         </None>
+        <None Include="Font\Cafe24Ssurround-v2.0.ttf">
+            <CopyToOutputDirectory>PreserveNewest</CopyToOutputDirectory>
+        </None>
+        <None Include="Font\OFL-Cafe24Ssurround.txt">
+            <CopyToOutputDirectory>PreserveNewest</CopyToOutputDirectory>
+        </None>
     </ItemGroup>
     <Import Project="$(MSBuildToolsPath)\Microsoft.CSharp.targets"/>
     <!-- To modify your build process, add your task inside one of the targets below and uncomment it. 
@@ -119,6 +125,8 @@
 
     <Target Name="AfterBuild" Condition="Exists('D:\SteamLibrary\steamapps\common\A Dance of Fire and Ice\Mods')">
         <MakeDir Directories="D:\SteamLibrary\steamapps\common\A Dance of Fire and Ice\Mods\$(AssemblyName)" />
+        <MakeDir Directories="D:\SteamLibrary\steamapps\common\A Dance of Fire and Ice\Mods\$(AssemblyName)\Font" />
         <Copy SourceFiles="$(TargetPath);$(ProjectDir)Info.json" DestinationFolder="D:\SteamLibrary\steamapps\common\A Dance of Fire and Ice\Mods\$(AssemblyName)" SkipUnchangedFiles="true" />
+        <Copy SourceFiles="$(ProjectDir)Font\Cafe24Ssurround-v2.0.ttf;$(ProjectDir)Font\OFL-Cafe24Ssurround.txt" DestinationFolder="D:\SteamLibrary\steamapps\common\A Dance of Fire and Ice\Mods\$(AssemblyName)\Font" SkipUnchangedFiles="true" />
     </Target>
 </Project>
