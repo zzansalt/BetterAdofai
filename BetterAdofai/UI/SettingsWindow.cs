@@ -29,7 +29,7 @@ namespace BetterAdofai.UI
 
         public void Draw(UnityModManager.ModEntry modEntry, GeneralSettings general, ModuleManager modules, bool isModActive)
         {
-            _theme.EnsureReady(general.AccentHex, general.FontName);
+            _theme.EnsureReady(general.AccentHex, general.FontName, general.FontSize);
 
             GUILayout.BeginHorizontal();
             for (int i = 0; i < TabNames.Length; i++)
@@ -119,6 +119,27 @@ namespace BetterAdofai.UI
             EndRow();
 
             DrawFontPicker(general, currentFont);
+            GUILayout.EndVertical();
+
+            // 폰트 크기 섹션
+            GUILayout.BeginVertical(_theme.Section);
+            int curSize = Mathf.Clamp(general.FontSize, 11, 22);
+            BeginRow("폰트 크기", "설정창 텍스트 크기를 조절합니다. (11 ~ 22px)");
+            GUILayout.BeginVertical();
+            GUILayout.Space(8f);
+            int nextSize = Mathf.RoundToInt(GUILayout.HorizontalSlider(curSize, 11f, 22f, GUILayout.Width(180f)));
+            GUILayout.EndVertical();
+            GUILayout.Label(nextSize + "px", _theme.Value, GUILayout.Width(44f));
+            if (GUILayout.Button("기본값", _theme.Button))
+            {
+                nextSize = 14;
+            }
+            EndRow();
+            if (nextSize != general.FontSize)
+            {
+                general.FontSize = nextSize;
+                OnSettingsChanged?.Invoke();
+            }
             GUILayout.EndVertical();
 
             // 강조 색 섹션

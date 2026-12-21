@@ -33,11 +33,12 @@ namespace BetterAdofai.UI
         public GUIStyle InputField { get; private set; }
         public GUIStyle InputPlaceholder { get; private set; }
 
-        public void EnsureReady(string accentHex, string fontId)
+        public void EnsureReady(string accentHex, string fontId, int fontSize)
         {
             string normalizedAccent = string.IsNullOrWhiteSpace(accentHex) ? "#7C8CFF" : accentHex.Trim();
             string normalizedFont = FontManager.NormalizeFontId(fontId);
-            string key = normalizedAccent + "|" + normalizedFont;
+            int clampedSize = Mathf.Clamp(fontSize, 11, 22);
+            string key = normalizedAccent + "|" + normalizedFont + "|" + clampedSize;
             if (Title != null && _cacheKey == key)
             {
                 return;
@@ -60,7 +61,7 @@ namespace BetterAdofai.UI
 
             Title = new GUIStyle(GUI.skin.label)
             {
-                fontSize = 18,
+                fontSize = clampedSize + 4,
                 fontStyle = FontStyle.Normal,
                 alignment = TextAnchor.MiddleLeft
             };
@@ -72,7 +73,7 @@ namespace BetterAdofai.UI
 
             RowName = new GUIStyle(GUI.skin.label)
             {
-                fontSize = 14,
+                fontSize = clampedSize,
                 fontStyle = FontStyle.Normal,
                 wordWrap = false
             };
@@ -80,7 +81,7 @@ namespace BetterAdofai.UI
 
             RowDesc = new GUIStyle(GUI.skin.label)
             {
-                fontSize = 12,
+                fontSize = Mathf.Max(10, clampedSize - 2),
                 fontStyle = FontStyle.Normal,
                 wordWrap = true
             };
@@ -88,34 +89,36 @@ namespace BetterAdofai.UI
 
             Value = new GUIStyle(GUI.skin.label)
             {
-                fontSize = 13,
+                fontSize = Mathf.Max(11, clampedSize - 1),
                 fontStyle = FontStyle.Normal,
                 alignment = TextAnchor.MiddleRight
             };
             Value.normal.textColor = textPrimary;
 
-            TabOn = MakeButtonStyle(accent, onAccentText, 8, 96);
-            TabOff = MakeButtonStyle(controlBg, textPrimary, 8, 96);
+            int btnSize = Mathf.Max(11, clampedSize - 1);
+            TabOn = MakeButtonStyle(accent, onAccentText, 8, 96, btnSize);
+            TabOff = MakeButtonStyle(controlBg, textPrimary, 8, 96, btnSize);
 
-            PillOn = MakeButtonStyle(accent, onAccentText, 12, 64);
-            PillOff = MakeButtonStyle(controlBg, textOff, 12, 64);
+            PillOn = MakeButtonStyle(accent, onAccentText, 12, 64, btnSize);
+            PillOff = MakeButtonStyle(controlBg, textOff, 12, 64, btnSize);
 
-            SegOn = MakeButtonStyle(accent, onAccentText, 10, 92);
-            SegOff = MakeButtonStyle(controlBg, textOff, 10, 92);
+            SegOn = MakeButtonStyle(accent, onAccentText, 10, 92, btnSize);
+            SegOff = MakeButtonStyle(controlBg, textOff, 10, 92, btnSize);
 
-            Button = MakeButtonStyle(controlBg, textPrimary, 8, 0);
+            Button = MakeButtonStyle(controlBg, textPrimary, 8, 0, btnSize);
 
-            ListOn = MakeButtonStyle(accent, onAccentText, 6, 0);
+            int listFontSize = clampedSize + 1;
+            ListOn = MakeButtonStyle(accent, onAccentText, 6, 0, listFontSize);
             ListOn.alignment = TextAnchor.MiddleCenter;
-            ListOn.padding = new RectOffset(12, 12, 6, 6);
+            ListOn.padding = new RectOffset(12, 12, 7, 7);
 
-            ListOff = MakeButtonStyle(listRowBg, textPrimary, 6, 0);
+            ListOff = MakeButtonStyle(listRowBg, textPrimary, 6, 0, listFontSize);
             ListOff.alignment = TextAnchor.MiddleCenter;
-            ListOff.padding = new RectOffset(12, 12, 6, 6);
+            ListOff.padding = new RectOffset(12, 12, 7, 7);
 
             InputField = new GUIStyle(GUI.skin.textField)
             {
-                fontSize = 13,
+                fontSize = btnSize,
                 fontStyle = FontStyle.Normal,
                 alignment = TextAnchor.MiddleLeft,
                 border = new RectOffset(6, 6, 6, 6),
@@ -135,14 +138,14 @@ namespace BetterAdofai.UI
 
             InputPlaceholder = new GUIStyle(GUI.skin.label)
             {
-                fontSize = 13,
+                fontSize = btnSize,
                 fontStyle = FontStyle.Normal,
                 alignment = TextAnchor.MiddleLeft,
                 padding = new RectOffset(10, 10, 6, 6)
             };
             InputPlaceholder.normal.textColor = new Color(0.48f, 0.50f, 0.55f, 1f);
 
-            Font uiFont = FontManager.GetFont(normalizedFont, 15);
+            Font uiFont = FontManager.GetFont(normalizedFont, clampedSize + 1);
             if (uiFont != null)
             {
                 GUIStyle[] allStyles =
@@ -180,7 +183,7 @@ namespace BetterAdofai.UI
             return s;
         }
 
-        private GUIStyle MakeButtonStyle(Color bg, Color fg, int radius, int fixedWidth)
+        private GUIStyle MakeButtonStyle(Color bg, Color fg, int radius, int fixedWidth, int fontSize)
         {
             var hoverBg = new Color(
                 Mathf.Min(1f, bg.r + 0.06f),
@@ -198,7 +201,7 @@ namespace BetterAdofai.UI
             s.active.textColor = fg;
             s.alignment = TextAnchor.MiddleCenter;
             s.fontStyle = FontStyle.Normal;
-            s.fontSize = 13;
+            s.fontSize = fontSize;
             s.padding = new RectOffset(12, 12, 6, 6);
             s.margin = new RectOffset(2, 2, 2, 2);
             s.fixedWidth = fixedWidth;
