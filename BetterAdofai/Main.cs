@@ -32,7 +32,8 @@ namespace BetterAdofai
 
             SettingsUI = new SettingsWindow
             {
-                OnSettingsChanged = SaveGeneralSettings
+                OnSettingsChanged = SaveGeneralSettings,
+                OnFontChanged = OnGlobalFontChanged
             };
 
             FontManager.Initialize(modEntry.Path);
@@ -51,6 +52,22 @@ namespace BetterAdofai
             if (_generalStore != null && General != null)
             {
                 _generalStore.Save(General, GeneralSettingsId);
+            }
+        }
+
+        private static void OnGlobalFontChanged(string _)
+        {
+            if (Modules == null)
+            {
+                return;
+            }
+
+            for (int i = 0; i < Modules.Modules.Count; i++)
+            {
+                if (Modules.Modules[i] is Modules.Display.DisplayModule display)
+                {
+                    display.InvalidateViews();
+                }
             }
         }
 
