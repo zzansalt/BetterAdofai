@@ -152,7 +152,7 @@ namespace BetterAdofai.UI
                 {
                     Title, RowName, RowDesc, Value,
                     TabOn, TabOff, PillOn, PillOff, SegOn, SegOff,
-                    Button, ListOn, ListOff, InputField, InputPlaceholder
+                    Button, ListOn, ListOff, InputPlaceholder
                 };
 
                 for (int i = 0; i < allStyles.Length; i++)
@@ -160,6 +160,14 @@ namespace BetterAdofai.UI
                     allStyles[i].font = uiFont;
                     allStyles[i].fontStyle = FontStyle.Normal;
                 }
+            }
+
+            // TextField는 Unity IMGUI가 Font.HasCharacter(c)를 검사하므로 동적 OS 폰트를 사용합니다.
+            Font inputFont = FontManager.GetInputFieldFont(normalizedFont, clampedSize + 1);
+            if (inputFont != null)
+            {
+                InputField.font = inputFont;
+                InputField.fontStyle = FontStyle.Normal;
             }
 
             _previewRowOn = new GUIStyle(ListOn);

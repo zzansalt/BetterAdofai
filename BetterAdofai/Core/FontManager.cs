@@ -489,6 +489,21 @@ namespace BetterAdofai.Core
             }
         }
 
+        /// <summary>
+        /// IMGUI TextField 입력 시 Unity가 Font.HasCharacter(c)를 검사하므로,
+        /// 파일 직접 로드 폰트처럼 HasCharacter가 false인 경우 동적 OS 폰트를 반환합니다.
+        /// </summary>
+        public static Font GetInputFieldFont(string fontId, int baseSize = 16)
+        {
+            Font font = GetFont(fontId, baseSize);
+            if (font != null && font.dynamic && font.HasCharacter('A'))
+            {
+                return font;
+            }
+
+            return GetSafeFallbackFont();
+        }
+
         private static Font GetSafeFallbackFont()
         {
             if (_safeFallbackFont != null)
