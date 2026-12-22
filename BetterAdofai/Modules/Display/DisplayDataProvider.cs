@@ -70,14 +70,23 @@ namespace BetterAdofai.Modules.Display
 
             SpeedMultiplier = GCS.currentSpeedTrial > 0f ? GCS.currentSpeedTrial : 1f;
 
+            bool inGame = IsInGame;
+
             var conductor = scrConductor.instance;
             var ctrl = scrController.instance;
             var lm = scrLevelMaker.instance;
 
-            if (conductor != null)
+            if (inGame && conductor != null)
             {
-                double rawTime = conductor.songposition_minusi;
-                SongTime = rawTime > 0d ? rawTime : 0d;
+                try
+                {
+                    double rawTime = conductor.songposition_minusi;
+                    SongTime = rawTime > 0d ? rawTime : 0d;
+                }
+                catch
+                {
+                    SongTime = 0d;
+                }
 
                 double length = 0d;
                 if (conductor.song != null && conductor.song.clip != null)
@@ -97,7 +106,7 @@ namespace BetterAdofai.Modules.Display
                 SongBpm = 0d;
             }
 
-            if (lm != null && lm.listFloors != null && lm.listFloors.Count > 0)
+            if (inGame && lm != null && lm.listFloors != null && lm.listFloors.Count > 0)
             {
                 TotalTiles = Math.Max(0, lm.listFloors.Count - 1);
             }
@@ -106,21 +115,48 @@ namespace BetterAdofai.Modules.Display
                 TotalTiles = 0;
             }
 
-            if (ctrl != null)
+            if (inGame && ctrl != null)
             {
                 CurrentTile = Math.Max(0, ctrl.currentSeqID);
                 RemainingTiles = Math.Max(0, TotalTiles - CurrentTile);
-                ProgressPercent = ctrl.percentComplete * 100f;
 
-                var floor = ctrl.currFloor;
-                double floorSpeed = floor != null ? floor.speed : 1d;
+                try
+                {
+                    ProgressPercent = ctrl.percentComplete * 100f;
+                }
+                catch
+                {
+                    ProgressPercent = TotalTiles > 0 ? (float)CurrentTile / TotalTiles * 100f : 0f;
+                }
+
+                double floorSpeed = 1d;
+                try
+                {
+                    var floor = ctrl.currFloor;
+                    if (floor != null)
+                    {
+                        floorSpeed = floor.speed;
+                    }
+                }
+                catch
+                {
+                    floorSpeed = 1d;
+                }
                 TileBpm = SongBpm * floorSpeed * SpeedMultiplier;
 
                 var mm = ctrl.mistakesManager;
                 if (mm != null)
                 {
-                    AccuracyPercent = mm.percentAcc * 100f;
-                    XAccuracyPercent = mm.percentXAcc * 100f;
+                    try
+                    {
+                        AccuracyPercent = mm.percentAcc * 100f;
+                        XAccuracyPercent = mm.percentXAcc * 100f;
+                    }
+                    catch
+                    {
+                        AccuracyPercent = 0f;
+                        XAccuracyPercent = 0f;
+                    }
                 }
                 else
                 {
