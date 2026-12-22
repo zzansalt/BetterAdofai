@@ -146,6 +146,7 @@ namespace BetterAdofai.UI
             InputPlaceholder.normal.textColor = new Color(0.48f, 0.50f, 0.55f, 1f);
 
             Font uiFont = FontManager.GetFont(normalizedFont, clampedSize + 1);
+            FontStyle uiStyle = FontManager.GetFontStyle(normalizedFont);
             if (uiFont != null)
             {
                 GUIStyle[] allStyles =
@@ -158,6 +159,7 @@ namespace BetterAdofai.UI
                 for (int i = 0; i < allStyles.Length; i++)
                 {
                     allStyles[i].font = uiFont;
+                    allStyles[i].fontStyle = uiStyle;
                 }
             }
 
@@ -165,11 +167,12 @@ namespace BetterAdofai.UI
             _previewRowOff = new GUIStyle(ListOff);
         }
 
-        public GUIStyle GetFontRowStyle(bool selected, Font previewFont)
+        public GUIStyle GetFontRowStyle(bool selected, Font previewFont, FontStyle previewStyle)
         {
             GUIStyle baseStyle = selected ? ListOn : ListOff;
             GUIStyle target = selected ? _previewRowOn : _previewRowOff;
             target.font = previewFont ?? baseStyle.font;
+            target.fontStyle = previewFont != null ? previewStyle : baseStyle.fontStyle;
             return target;
         }
 

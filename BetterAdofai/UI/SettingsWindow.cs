@@ -258,7 +258,8 @@ namespace BetterAdofai.UI
         private void DrawFontRow(GeneralSettings general, string fontId, string label, bool selected)
         {
             Font previewFont = FontManager.GetPreviewFont(fontId);
-            GUIStyle rowStyle = _theme.GetFontRowStyle(selected, previewFont);
+            FontStyle previewStyle = FontManager.GetFontStyle(fontId);
+            GUIStyle rowStyle = _theme.GetFontRowStyle(selected, previewFont, previewStyle);
             if (GUILayout.Button(label, rowStyle, GUILayout.ExpandWidth(true)))
             {
                 SetFont(general, fontId);

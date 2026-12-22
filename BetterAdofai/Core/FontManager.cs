@@ -14,8 +14,13 @@ namespace BetterAdofai.Core
     {
         public const string DefaultFontId = "Default";
         private const string BundledFontFileName = "Cafe24Ssurround-v2.0.ttf";
-        private const string BundledFontRegistryName = "Cafe24 Ssurround (TrueType)";
-        private const string BundledFontFamilyName = "Cafe24 Ssurround";
+        private const string BundledFontRegistryName = "Cafe24 Ssurround Bold (TrueType)";
+
+        private static readonly string[] BundledFontFamilyCandidates =
+        {
+            "Cafe24 Ssurround",
+            "Cafe24 Ssurround Bold"
+        };
 
         private static readonly string[] SafeFallbackFamilies =
         {
@@ -30,7 +35,6 @@ namespace BetterAdofai.Core
         private static readonly HashSet<string> IncompatibleImGuiFonts =
             new HashSet<string>(StringComparer.OrdinalIgnoreCase)
             {
-                "Cafe24 Ssurround Bold",
                 "Cascadia Code",
                 "Cascadia Mono",
                 "Lucida Handwriting",
@@ -112,7 +116,7 @@ namespace BetterAdofai.Core
             if (string.IsNullOrWhiteSpace(fontId) ||
                 string.Equals(fontId, DefaultFontId, StringComparison.OrdinalIgnoreCase) ||
                 string.Equals(fontId, "GameFont", StringComparison.OrdinalIgnoreCase) ||
-                string.Equals(fontId, BundledFontFamilyName, StringComparison.OrdinalIgnoreCase) ||
+                string.Equals(fontId, "Cafe24 Ssurround", StringComparison.OrdinalIgnoreCase) ||
                 string.Equals(fontId, "Cafe24 Ssurround Bold", StringComparison.OrdinalIgnoreCase))
             {
                 return DefaultFontId;
@@ -163,7 +167,8 @@ namespace BetterAdofai.Core
 
             foreach (string name in allValid)
             {
-                if (string.Equals(name, BundledFontFamilyName, StringComparison.OrdinalIgnoreCase) ||
+                if (string.Equals(name, "Cafe24 Ssurround", StringComparison.OrdinalIgnoreCase) ||
+                    string.Equals(name, "Cafe24 Ssurround Bold", StringComparison.OrdinalIgnoreCase) ||
                     IncompatibleImGuiFonts.Contains(name))
                 {
                     continue;
@@ -224,13 +229,32 @@ namespace BetterAdofai.Core
                 RefreshInstalledFonts();
             }
 
-            // Unity 6 IMGUI(TextCore)는 OS에 Regular 스타일로 등록된 패밀리만 안전하게 로드합니다.
-            if (_rawOsFontSet.Contains(BundledFontFamilyName))
+            // Cafe24Ssurround-v2.0.ttf는 Bold 단일 스타일 폰트이므로 OS 등록 이름으로 로드하고 FontStyle.Bold와 함께 사용합니다.
+            for (int i = 0; i < BundledFontFamilyCandidates.Length; i++)
             {
-                _bundledFont = TryCreateOsFont(BundledFontFamilyName, 20);
+                string family = BundledFontFamilyCandidates[i];
+                if (_rawOsFontSet.Contains(family))
+                {
+                    _bundledFont = TryCreateOsFont(family, 20);
+                    if (_bundledFont != null)
+                    {
+                        break;
+                    }
+                }
             }
 
             return _bundledFont;
+        }
+
+        public static FontStyle GetFontStyle(string fontId)
+        {
+            string id = NormalizeFontId(fontId);
+            if (id == DefaultFontId && GetBundledDefaultFont() != null)
+            {
+                return FontStyle.Bold;
+            }
+
+            return FontStyle.Normal;
         }
 
         public static Font GetFont(string fontId, int baseSize = 16)

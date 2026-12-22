@@ -530,6 +530,7 @@ namespace BetterAdofai.Modules.Display
 
                 var text = go.GetComponent<Text>();
                 text.font = FontManager.GetFont(item.FontName, Mathf.Clamp(item.FontSize, 16, 48));
+                text.fontStyle = FontManager.GetFontStyle(item.FontName);
                 text.fontSize = Mathf.Clamp(item.FontSize, 8, 128);
                 text.alignment = item.Anchor;
                 text.horizontalOverflow = HorizontalWrapMode.Overflow;
@@ -668,6 +669,7 @@ namespace BetterAdofai.Modules.Display
             }
 
             Font uiFont = FontManager.GetFont(FontManager.DefaultFontId, 20);
+            FontStyle uiStyle = FontManager.GetFontStyle(FontManager.DefaultFontId);
 
             _editOverlayObject = new GameObject("Display_PositionEditOverlay", typeof(RectTransform), typeof(Image));
             _editOverlayObject.transform.SetParent(OverlayRoot, false);
@@ -706,6 +708,7 @@ namespace BetterAdofai.Modules.Display
 
             _editStatusText = labelObj.GetComponent<Text>();
             _editStatusText.font = uiFont;
+            _editStatusText.fontStyle = uiStyle;
             _editStatusText.fontSize = 18;
             _editStatusText.alignment = TextAnchor.MiddleLeft;
             _editStatusText.color = Color.white;
@@ -713,12 +716,12 @@ namespace BetterAdofai.Modules.Display
             _editStatusText.text = Loc.T("display.edit_hint");
 
             _editSaveButtonRect = CreateToolbarButton(bar.transform, Loc.T("display.edit_save"), new Vector2(-128f, 0f),
-                new Color(0.18f, 0.56f, 0.34f, 1f), uiFont);
+                new Color(0.18f, 0.56f, 0.34f, 1f), uiFont, uiStyle);
             _editCancelButtonRect = CreateToolbarButton(bar.transform, Loc.T("display.edit_cancel"), new Vector2(-16f, 0f),
-                new Color(0.58f, 0.2f, 0.2f, 1f), uiFont);
+                new Color(0.58f, 0.2f, 0.2f, 1f), uiFont, uiStyle);
         }
 
-        private static RectTransform CreateToolbarButton(Transform parent, string label, Vector2 anchoredPos, Color bgColor, Font font)
+        private static RectTransform CreateToolbarButton(Transform parent, string label, Vector2 anchoredPos, Color bgColor, Font font, FontStyle fontStyle)
         {
             var btnObj = new GameObject($"Btn_{label}", typeof(RectTransform), typeof(Image));
             btnObj.transform.SetParent(parent, false);
@@ -743,6 +746,7 @@ namespace BetterAdofai.Modules.Display
 
             var txt = txtObj.GetComponent<Text>();
             txt.font = font;
+            txt.fontStyle = fontStyle;
             txt.fontSize = 16;
             txt.alignment = TextAnchor.MiddleCenter;
             txt.color = Color.white;
