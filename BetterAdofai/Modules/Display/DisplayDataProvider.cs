@@ -73,8 +73,8 @@ namespace BetterAdofai.Modules.Display
 
         public int Kps { get; private set; }
         public int Fps { get; private set; }
-        public float AccuracyPercent { get; private set; }
-        public float XAccuracyPercent { get; private set; }
+        public float AccuracyPercent { get; private set; } = 100f;
+        public float XAccuracyPercent { get; private set; } = 100f;
 
         public void Update(float deltaTime)
         {
@@ -169,19 +169,19 @@ namespace BetterAdofai.Modules.Display
                 {
                     try
                     {
-                        AccuracyPercent = mm.percentAcc * 100f;
-                        XAccuracyPercent = mm.percentXAcc * 100f;
+                        AccuracyPercent = SanitizeAccuracy(mm.percentAcc * 100f);
+                        XAccuracyPercent = SanitizeAccuracy(mm.percentXAcc * 100f);
                     }
                     catch
                     {
-                        AccuracyPercent = 0f;
-                        XAccuracyPercent = 0f;
+                        AccuracyPercent = 100f;
+                        XAccuracyPercent = 100f;
                     }
                 }
                 else
                 {
-                    AccuracyPercent = 0f;
-                    XAccuracyPercent = 0f;
+                    AccuracyPercent = 100f;
+                    XAccuracyPercent = 100f;
                 }
             }
             else
@@ -195,8 +195,8 @@ namespace BetterAdofai.Modules.Display
                 _hadStartedRun = false;
                 CurrentBpm = SongBpm * SpeedMultiplier;
                 TileBpm = CurrentBpm;
-                AccuracyPercent = 0f;
-                XAccuracyPercent = 0f;
+                AccuracyPercent = 100f;
+                XAccuracyPercent = 100f;
             }
         }
 
@@ -390,6 +390,16 @@ namespace BetterAdofai.Modules.Display
             }
 
             return 0;
+        }
+
+        private static float SanitizeAccuracy(float rawPercent)
+        {
+            if (float.IsNaN(rawPercent) || float.IsInfinity(rawPercent))
+            {
+                return 100f;
+            }
+
+            return Mathf.Clamp(rawPercent, 0f, 100f);
         }
 
         private static float NormalizePercent(float raw)
