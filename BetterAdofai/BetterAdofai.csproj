@@ -93,6 +93,7 @@
     <ItemGroup>
         <Compile Include="Core\FontManager.cs"/>
         <Compile Include="Core\GeneralSettings.cs"/>
+        <Compile Include="Core\Localization.cs"/>
         <Compile Include="Core\ModModule.cs"/>
         <Compile Include="Core\ModuleManager.cs"/>
         <Compile Include="Core\ModulePatchAttribute.cs"/>
@@ -117,6 +118,9 @@
         <None Include="Font\OFL-Cafe24Ssurround.txt">
             <CopyToOutputDirectory>PreserveNewest</CopyToOutputDirectory>
         </None>
+        <None Include="Locales\*.json">
+            <CopyToOutputDirectory>PreserveNewest</CopyToOutputDirectory>
+        </None>
     </ItemGroup>
     <Import Project="$(MSBuildToolsPath)\Microsoft.CSharp.targets"/>
     <!-- To modify your build process, add your task inside one of the targets below and uncomment it. 
@@ -128,9 +132,14 @@
     -->
 
     <Target Name="AfterBuild" Condition="Exists('D:\SteamLibrary\steamapps\common\A Dance of Fire and Ice\Mods')">
+        <ItemGroup>
+            <LocaleFiles Include="$(ProjectDir)Locales\*.json" />
+        </ItemGroup>
         <MakeDir Directories="D:\SteamLibrary\steamapps\common\A Dance of Fire and Ice\Mods\$(AssemblyName)" />
         <MakeDir Directories="D:\SteamLibrary\steamapps\common\A Dance of Fire and Ice\Mods\$(AssemblyName)\Font" />
+        <MakeDir Directories="D:\SteamLibrary\steamapps\common\A Dance of Fire and Ice\Mods\$(AssemblyName)\Locales" />
         <Copy SourceFiles="$(TargetPath);$(ProjectDir)Info.json" DestinationFolder="D:\SteamLibrary\steamapps\common\A Dance of Fire and Ice\Mods\$(AssemblyName)" SkipUnchangedFiles="true" />
         <Copy SourceFiles="$(ProjectDir)Font\Cafe24Ssurround-v2.0.ttf;$(ProjectDir)Font\OFL-Cafe24Ssurround.txt" DestinationFolder="D:\SteamLibrary\steamapps\common\A Dance of Fire and Ice\Mods\$(AssemblyName)\Font" SkipUnchangedFiles="true" />
+        <Copy SourceFiles="@(LocaleFiles)" DestinationFolder="D:\SteamLibrary\steamapps\common\A Dance of Fire and Ice\Mods\$(AssemblyName)\Locales" SkipUnchangedFiles="true" />
     </Target>
 </Project>
