@@ -15,6 +15,43 @@ namespace BetterAdofai.Core
         private const string BundledFontFileName = "Cafe24Ssurround-v2.0.ttf";
         private const uint FR_PRIVATE = 0x10;
 
+        private static readonly string[] BrokenStyleSuffixes =
+        {
+            " Bold Italic",
+            " Bold Oblique",
+            " SemiBold Italic",
+            " DemiBold Italic",
+            " ExtraBold Italic",
+            " Light Italic",
+            " Medium Italic",
+            " Thin Italic",
+            " Black Italic",
+            " Bold",
+            " Italic",
+            " Oblique",
+            " Slanted"
+        };
+
+        private static readonly string[] WeightVariantSuffixes =
+        {
+            " ExtraLight",
+            " UltraLight",
+            " SemiLight",
+            " Semilight",
+            " Light",
+            " Thin",
+            " Regular",
+            " Medium",
+            " SemiBold",
+            " DemiBold",
+            " ExtraBold",
+            " UltraBold",
+            " Black",
+            " Heavy",
+            " Condensed",
+            " Narrow"
+        };
+
         private static readonly Dictionary<string, Font> FontCache =
             new Dictionary<string, Font>(StringComparer.OrdinalIgnoreCase);
 
@@ -82,26 +119,77 @@ namespace BetterAdofai.Core
         public static void RefreshInstalledFonts()
         {
             string[] rawNames = Font.GetOSInstalledFontNames() ?? new string[0];
-            var uniqueSet = new HashSet<string>(StringComparer.OrdinalIgnoreCase);
-            var uniqueList = new List<string>(rawNames.Length);
+            var allValid = new HashSet<string>(StringComparer.OrdinalIgnoreCase);
 
             for (int i = 0; i < rawNames.Length; i++)
             {
                 string trimmed = rawNames[i]?.Trim();
-                if (string.IsNullOrEmpty(trimmed))
+                if (!string.IsNullOrEmpty(trimmed) && !trimmed.StartsWith("@"))
+                {
+                    allValid.Add(trimmed);
+                }
+            }
+
+            var filteredSet = new HashSet<string>(StringComparer.OrdinalIgnoreCase);
+            var filteredList = new List<string>(allValid.Count);
+
+            foreach (string name in allValid)
+            {
+                if (string.Equals(name, "Cafe24 Ssurround", StringComparison.OrdinalIgnoreCase))
                 {
                     continue;
                 }
 
-                if (uniqueSet.Add(trimmed))
+                if (HasBrokenStyleSuffix(name))
                 {
-                    uniqueList.Add(trimmed);
+                    continue;
+                }
+
+                if (IsRedundantWeightVariant(name, allValid))
+                {
+                    continue;
+                }
+
+                if (filteredSet.Add(name))
+                {
+                    filteredList.Add(name);
                 }
             }
 
-            uniqueList.Sort(StringComparer.OrdinalIgnoreCase);
-            _installedFonts = uniqueList.ToArray();
-            _installedFontSet = uniqueSet;
+            filteredList.Sort(StringComparer.OrdinalIgnoreCase);
+            _installedFonts = filteredList.ToArray();
+            _installedFontSet = filteredSet;
+        }
+
+        private static bool HasBrokenStyleSuffix(string fontName)
+        {
+            for (int i = 0; i < BrokenStyleSuffixes.Length; i++)
+            {
+                if (fontName.EndsWith(BrokenStyleSuffixes[i], StringComparison.OrdinalIgnoreCase))
+                {
+                    return true;
+                }
+            }
+
+            return false;
+        }
+
+        private static bool IsRedundantWeightVariant(string fontName, HashSet<string> allNames)
+        {
+            for (int i = 0; i < WeightVariantSuffixes.Length; i++)
+            {
+                string suffix = WeightVariantSuffixes[i];
+                if (fontName.EndsWith(suffix, StringComparison.OrdinalIgnoreCase) && fontName.Length > suffix.Length)
+                {
+                    string baseName = fontName.Substring(0, fontName.Length - suffix.Length).TrimEnd();
+                    if (allNames.Contains(baseName))
+                    {
+                        return true;
+                    }
+                }
+            }
+
+            return false;
         }
 
         public static bool IsFontInstalled(string fontName)
