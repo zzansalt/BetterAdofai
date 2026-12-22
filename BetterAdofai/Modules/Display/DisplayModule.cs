@@ -9,7 +9,7 @@ namespace BetterAdofai.Modules.Display
     public sealed class DisplayModule : ModModule<DisplaySettings>
     {
         public override string DisplayName => "Display";
-        public override string Description => "곡 시간, 타일, BPM, FPS 등을 원하는 위치에 표시합니다.";
+        public override string Description => Loc.T("display.desc");
         public override ModuleCategory Category => ModuleCategory.Visual;
 
         private static readonly TextAnchor[] AnchorChoices =
@@ -128,7 +128,7 @@ namespace BetterAdofai.Modules.Display
         {
             Settings.EnsureDefaultPresets();
 
-            bool onlyInGame = GUILayout.Toggle(Settings.OnlyInGame, " 게임 플레이 중에만 표시");
+            bool onlyInGame = GUILayout.Toggle(Settings.OnlyInGame, Loc.T("display.only_in_game"));
             if (onlyInGame != Settings.OnlyInGame)
             {
                 Settings.OnlyInGame = onlyInGame;
@@ -146,7 +146,7 @@ namespace BetterAdofai.Modules.Display
             GUILayout.EndHorizontal();
 
             GUILayout.BeginHorizontal();
-            if (GUILayout.Button(_isEditingPositions ? "위치 편집 모드 닫기 (저장)" : "위치 편집 모드 열기", GUILayout.ExpandWidth(false)))
+            if (GUILayout.Button(_isEditingPositions ? Loc.T("display.edit_pos_close") : Loc.T("display.edit_pos_open"), GUILayout.ExpandWidth(false)))
             {
                 if (_isEditingPositions)
                 {
@@ -157,7 +157,7 @@ namespace BetterAdofai.Modules.Display
                     EnterPositionEditMode();
                 }
             }
-            if (GUILayout.Button(_showFontSettings ? "폰트 설정창 닫기" : "폰트 설정창 열기", GUILayout.ExpandWidth(false)))
+            if (GUILayout.Button(_showFontSettings ? Loc.T("display.font_window_close") : Loc.T("display.font_window_open"), GUILayout.ExpandWidth(false)))
             {
                 _showFontSettings = !_showFontSettings;
                 _fontPickerIndex = -1;
@@ -166,11 +166,11 @@ namespace BetterAdofai.Modules.Display
                     FontManager.RefreshInstalledFonts();
                 }
             }
-            if (GUILayout.Button(_showPlaceholders ? "플레이스홀더 목록 숨기기" : "플레이스홀더 목록 보기", GUILayout.ExpandWidth(false)))
+            if (GUILayout.Button(_showPlaceholders ? Loc.T("display.placeholders_hide") : Loc.T("display.placeholders_show"), GUILayout.ExpandWidth(false)))
             {
                 _showPlaceholders = !_showPlaceholders;
             }
-            if (GUILayout.Button("기본 프리셋으로 초기화", GUILayout.ExpandWidth(false)))
+            if (GUILayout.Button(Loc.T("display.reset_presets"), GUILayout.ExpandWidth(false)))
             {
                 Settings.ResetToDefaultPresets();
                 _expandedIndices.Clear();

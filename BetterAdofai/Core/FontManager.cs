@@ -70,12 +70,12 @@ namespace BetterAdofai.Core
             string id = NormalizeFontId(fontId);
             if (id == DefaultFontId)
             {
-                return "기본 (카페24 써라운드)";
+                return Loc.T("font.default");
             }
 
             if (id == GameFontId)
             {
-                return "게임 폰트";
+                return Loc.T("font.game");
             }
 
             return id;

@@ -5,6 +5,7 @@ namespace BetterAdofai.Core
     /// </summary>
     public sealed class GeneralSettings : ModuleSettings
     {
+        public string Language { get; set; } = "ko";
         public string FontName { get; set; } = FontManager.DefaultFontId;
         public int FontSize { get; set; } = 14;
         public string AccentHex { get; set; } = "#7C8CFF";

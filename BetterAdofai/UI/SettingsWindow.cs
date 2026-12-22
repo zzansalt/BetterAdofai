@@ -13,7 +13,7 @@ namespace BetterAdofai.UI
     {
         private const string RepoUrl = "https://github.com/zzansalt/BetterAdofai";
         private const string Cafe24FontsUrl = "https://fonts.cafe24.com";
-        private static readonly string[] TabNames = { "일반", "모듈", "정보" };
+        private static readonly string[] TabKeys = { "tab.general", "tab.modules", "tab.info" };
 
         private readonly SettingsTheme _theme = new SettingsTheme();
         private readonly HashSet<string> _expandedModules = new HashSet<string>();
@@ -32,9 +32,9 @@ namespace BetterAdofai.UI
             _theme.EnsureReady(general.AccentHex, general.FontName, general.FontSize);
 
             GUILayout.BeginHorizontal();
-            for (int i = 0; i < TabNames.Length; i++)
+            for (int i = 0; i < TabKeys.Length; i++)
             {
-                if (GUILayout.Button(TabNames[i], _tab == i ? _theme.TabOn : _theme.TabOff))
+                if (GUILayout.Button(Loc.T(TabKeys[i]), _tab == i ? _theme.TabOn : _theme.TabOff))
                 {
                     _tab = i;
                 }
@@ -46,7 +46,7 @@ namespace BetterAdofai.UI
             if (!isModActive)
             {
                 GUILayout.BeginVertical(_theme.Section);
-                GUILayout.Label("모드가 꺼져 있어요. 위에서 모드를 켜면 설정과 기능이 활성화됩니다.", _theme.RowDesc);
+                GUILayout.Label(Loc.T("common.mod_disabled"), _theme.RowDesc);
                 GUILayout.EndVertical();
                 return;
             }
@@ -86,7 +86,7 @@ namespace BetterAdofai.UI
 
         public bool Pill(bool value)
         {
-            if (GUILayout.Button(value ? "ON" : "OFF", value ? _theme.PillOn : _theme.PillOff))
+            if (GUILayout.Button(value ? Loc.T("common.on") : Loc.T("common.off"), value ? _theme.PillOn : _theme.PillOff))
             {
                 return !value;
             }
@@ -111,11 +111,32 @@ namespace BetterAdofai.UI
 
         private void DrawGeneralTab(GeneralSettings general)
         {
+            // 언어 섹션
+            GUILayout.BeginVertical(_theme.Section);
+            BeginRow(Loc.T("general.language"), Loc.T("general.language_desc"));
+            var locales = Loc.AvailableLocales;
+            for (int i = 0; i < locales.Count; i++)
+            {
+                var locale = locales[i];
+                bool selected = string.Equals(Loc.CurrentCode, locale.Code, StringComparison.OrdinalIgnoreCase);
+                if (GUILayout.Button(locale.DisplayName, selected ? _theme.SegOn : _theme.SegOff))
+                {
+                    if (!selected)
+                    {
+                        Loc.SetLanguage(locale.Code);
+                        general.Language = locale.Code;
+                        OnSettingsChanged?.Invoke();
+                    }
+                }
+            }
+            EndRow();
+            GUILayout.EndVertical();
+
             string currentFont = FontManager.NormalizeFontId(general.FontName);
 
             // 폰트 섹션
             GUILayout.BeginVertical(_theme.Section);
-            BeginRow("폰트", FontManager.GetDisplayName(currentFont));
+            BeginRow(Loc.T("general.font"), FontManager.GetDisplayName(currentFont));
             EndRow();
 
             DrawFontPicker(general, currentFont);
@@ -124,13 +145,13 @@ namespace BetterAdofai.UI
             // 폰트 크기 섹션
             GUILayout.BeginVertical(_theme.Section);
             int curSize = Mathf.Clamp(general.FontSize, 11, 22);
-            BeginRow("폰트 크기", "설정창 텍스트 크기를 조절합니다. (11 ~ 22px)");
+            BeginRow(Loc.T("general.font_size"), Loc.T("general.font_size_desc"));
             GUILayout.BeginVertical();
             GUILayout.Space(8f);
             int nextSize = Mathf.RoundToInt(GUILayout.HorizontalSlider(curSize, 11f, 22f, GUILayout.Width(180f)));
             GUILayout.EndVertical();
             GUILayout.Label(nextSize + "px", _theme.Value, GUILayout.Width(44f));
-            if (GUILayout.Button("기본값", _theme.Button))
+            if (GUILayout.Button(Loc.T("common.default"), _theme.Button))
             {
                 nextSize = 14;
             }
@@ -144,7 +165,7 @@ namespace BetterAdofai.UI
 
             // 강조 색 섹션
             GUILayout.BeginVertical(_theme.Section);
-            BeginRow("강조 색", "설정 화면의 버튼과 탭 색이에요. #RRGGBB 형식.");
+            BeginRow(Loc.T("general.accent"), Loc.T("general.accent_desc"));
             if (_accentEdit == null)
             {
                 _accentEdit = general.AccentHex ?? "#7C8CFF";
@@ -161,7 +182,7 @@ namespace BetterAdofai.UI
                 }
             }
 
-            if (GUILayout.Button("기본값", _theme.Button))
+            if (GUILayout.Button(Loc.T("common.default"), _theme.Button))
             {
                 _accentEdit = "#7C8CFF";
                 general.AccentHex = "#7C8CFF";
@@ -190,7 +211,7 @@ namespace BetterAdofai.UI
 
             if (string.IsNullOrEmpty(_fontSearch))
             {
-                GUI.Label(searchRect, "검색", _theme.InputPlaceholder);
+                GUI.Label(searchRect, Loc.T("common.search"), _theme.InputPlaceholder);
             }
 
             string[] fonts = FontManager.GetInstalledFontNames();
@@ -199,16 +220,18 @@ namespace BetterAdofai.UI
             GUILayout.BeginVertical(_theme.ListContainer);
             _fontScrollPos = GUILayout.BeginScrollView(_fontScrollPos, false, false, GUILayout.Height(220f));
 
-            if (MatchesSearch("기본 (카페24 써라운드)") || MatchesSearch("Cafe24 Ssurround") || MatchesSearch("default"))
+            string defaultLabel = Loc.T("font.default");
+            if (MatchesSearch(defaultLabel) || MatchesSearch("Cafe24 Ssurround") || MatchesSearch("default"))
             {
                 matchCount++;
-                DrawFontRow(general, FontManager.DefaultFontId, "기본 (카페24 써라운드)", currentFont == FontManager.DefaultFontId);
+                DrawFontRow(general, FontManager.DefaultFontId, defaultLabel, currentFont == FontManager.DefaultFontId);
             }
 
-            if (MatchesSearch("게임 폰트") || MatchesSearch("game"))
+            string gameLabel = Loc.T("font.game");
+            if (MatchesSearch(gameLabel) || MatchesSearch("game"))
             {
                 matchCount++;
-                DrawFontRow(general, FontManager.GameFontId, "게임 폰트", currentFont == FontManager.GameFontId);
+                DrawFontRow(general, FontManager.GameFontId, gameLabel, currentFont == FontManager.GameFontId);
             }
 
             for (int i = 0; i < fonts.Length; i++)
@@ -226,7 +249,7 @@ namespace BetterAdofai.UI
 
             if (matchCount == 0)
             {
-                GUILayout.Label("검색 결과가 없어요.", _theme.RowDesc);
+                GUILayout.Label(Loc.T("common.no_results"), _theme.RowDesc);
             }
 
             GUILayout.EndScrollView();
@@ -254,7 +277,7 @@ namespace BetterAdofai.UI
             if (modules == null || modules.Modules.Count == 0)
             {
                 GUILayout.BeginVertical(_theme.Section);
-                GUILayout.Label("등록된 모듈이 없어요.", _theme.RowDesc);
+                GUILayout.Label(Loc.T("common.no_modules"), _theme.RowDesc);
                 GUILayout.EndVertical();
                 return;
             }
@@ -273,7 +296,7 @@ namespace BetterAdofai.UI
                     modules.SetModuleEnabled(module, nextEnabled);
                 }
 
-                if (GUILayout.Button(expanded ? "접기 ∧" : "설정 ∨", expanded ? _theme.SegOn : _theme.SegOff))
+                if (GUILayout.Button(expanded ? Loc.T("common.settings_close") : Loc.T("common.settings_open"), expanded ? _theme.SegOn : _theme.SegOff))
                 {
                     if (expanded) _expandedModules.Remove(module.Id);
                     else _expandedModules.Add(module.Id);
@@ -291,7 +314,7 @@ namespace BetterAdofai.UI
                     }
                     catch (Exception ex)
                     {
-                        GUILayout.Label("UI 오류: " + ex.Message, _theme.RowDesc);
+                        GUILayout.Label(Loc.F("common.ui_error", ex.Message), _theme.RowDesc);
                         Main.ModEntry?.Logger.Error($"[{module.Id}] OnSettingsGUI error: {ex}");
                     }
                     GUILayout.EndVertical();
@@ -304,12 +327,12 @@ namespace BetterAdofai.UI
         private void DrawInfoTab(UnityModManager.ModEntry modEntry)
         {
             GUILayout.BeginVertical(_theme.Section);
-            BeginRow("모드", modEntry.Info.DisplayName);
+            BeginRow(Loc.T("info.mod"), modEntry.Info.DisplayName);
             EndRow();
-            BeginRow("버전", "v" + modEntry.Info.Version);
+            BeginRow(Loc.T("info.version"), "v" + modEntry.Info.Version);
             EndRow();
-            BeginRow("저장소", RepoUrl);
-            if (GUILayout.Button("GitHub 열기", _theme.Button))
+            BeginRow(Loc.T("info.repo"), RepoUrl);
+            if (GUILayout.Button(Loc.T("info.open_github"), _theme.Button))
             {
                 Application.OpenURL(RepoUrl);
             }
@@ -317,8 +340,8 @@ namespace BetterAdofai.UI
             GUILayout.EndVertical();
 
             GUILayout.BeginVertical(_theme.Section);
-            BeginRow("폰트 라이선스", "이 모드에는 카페24(주)이 제공한 \"카페24 써라운드\" 폰트(SIL Open Font License 1.1)가 적용되어 있습니다. 전문은 모드 폴더의 Font/OFL-Cafe24Ssurround.txt에서 확인할 수 있습니다.");
-            if (GUILayout.Button("카페24 폰트", _theme.Button))
+            BeginRow(Loc.T("info.font_license"), Loc.T("info.font_license_desc"));
+            if (GUILayout.Button(Loc.T("info.cafe24_fonts"), _theme.Button))
             {
                 Application.OpenURL(Cafe24FontsUrl);
             }

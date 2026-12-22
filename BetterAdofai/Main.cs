@@ -25,6 +25,7 @@ namespace BetterAdofai
             string settingsDir = Path.Combine(modEntry.Path, "Settings");
             _generalStore = new SettingsStore(settingsDir, msg => modEntry.Logger.Error(msg));
             General = (GeneralSettings)_generalStore.Load(typeof(GeneralSettings), GeneralSettingsId);
+            Loc.Initialize(modEntry.Path, General.Language);
 
             Modules = new ModuleManager(modEntry.Info.Id, settingsDir, modEntry.Logger);
             Modules.DiscoverModules(Assembly.GetExecutingAssembly());
