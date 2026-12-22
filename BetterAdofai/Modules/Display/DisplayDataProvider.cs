@@ -1,4 +1,6 @@
 using System;
+using System.Collections.Generic;
+using System.Security.Cryptography;
 using System.Text;
 using UnityEngine;
 
@@ -6,8 +8,16 @@ namespace BetterAdofai.Modules.Display
 {
     public sealed class DisplayDataProvider
     {
+        private static readonly KeyCode[] TrackedKeys = BuildTrackedKeys();
+
         private readonly StringBuilder _buffer = new StringBuilder(128);
+        private readonly Queue<float> _keyPressTimes = new Queue<float>(64);
+        private readonly Dictionary<string, float> _sessionBestByLevel =
+            new Dictionary<string, float>(StringComparer.Ordinal);
+
         private float _smoothedDeltaTime = 1f / 60f;
+        private string _lastLevelKey;
+        private float _savedBestProgress;
 
         public bool IsInGame
         {
@@ -22,7 +32,6 @@ namespace BetterAdofai.Modules.Display
                     return false;
                 }
 
-                // 메뉴/월드 선택 화면(gameworld == false)에서는 숨기고 실제 플레이/진행 중인 레벨에서만 표시합니다.
                 if (!ctrl.gameworld)
                 {
                     return false;
@@ -50,11 +59,14 @@ namespace BetterAdofai.Modules.Display
         public int TotalTiles { get; private set; }
         public int RemainingTiles { get; private set; }
         public float ProgressPercent { get; private set; }
+        public float BestProgressPercent { get; private set; }
 
         public double SongBpm { get; private set; }
+        public double CurrentBpm { get; private set; }
         public double TileBpm { get; private set; }
         public float SpeedMultiplier { get; private set; } = 1f;
 
+        public int Kps { get; private set; }
         public int Fps { get; private set; }
         public float AccuracyPercent { get; private set; }
         public float XAccuracyPercent { get; private set; }
@@ -67,6 +79,8 @@ namespace BetterAdofai.Modules.Display
                 _smoothedDeltaTime += (dt - _smoothedDeltaTime) * 0.1f;
                 Fps = Mathf.RoundToInt(1f / Mathf.Max(0.0001f, _smoothedDeltaTime));
             }
+
+            UpdateKps();
 
             SpeedMultiplier = GCS.currentSpeedTrial > 0f ? GCS.currentSpeedTrial : 1f;
 
@@ -122,27 +136,28 @@ namespace BetterAdofai.Modules.Display
 
                 try
                 {
-                    ProgressPercent = ctrl.percentComplete * 100f;
+                    ProgressPercent = Mathf.Clamp(ctrl.percentComplete * 100f, 0f, 100f);
                 }
                 catch
                 {
-                    ProgressPercent = TotalTiles > 0 ? (float)CurrentTile / TotalTiles * 100f : 0f;
+                    ProgressPercent = TotalTiles > 0 ? Mathf.Clamp((float)CurrentTile / TotalTiles * 100f, 0f, 100f) : 0f;
                 }
 
-                double floorSpeed = 1d;
+                UpdateBestProgress();
+
+                scrFloor floor = null;
                 try
                 {
-                    var floor = ctrl.currFloor;
-                    if (floor != null)
-                    {
-                        floorSpeed = floor.speed;
-                    }
+                    floor = ctrl.currFloor;
                 }
                 catch
                 {
-                    floorSpeed = 1d;
+                    floor = null;
                 }
-                TileBpm = SongBpm * floorSpeed * SpeedMultiplier;
+
+                double floorSpeed = floor != null ? floor.speed : 1d;
+                CurrentBpm = SongBpm * floorSpeed * SpeedMultiplier;
+                TileBpm = ComputeTileBpm(floor, CurrentBpm);
 
                 var mm = ctrl.mistakesManager;
                 if (mm != null)
@@ -169,7 +184,9 @@ namespace BetterAdofai.Modules.Display
                 CurrentTile = 0;
                 RemainingTiles = 0;
                 ProgressPercent = 0f;
-                TileBpm = SongBpm * SpeedMultiplier;
+                BestProgressPercent = 0f;
+                CurrentBpm = SongBpm * SpeedMultiplier;
+                TileBpm = CurrentBpm;
                 AccuracyPercent = 0f;
                 XAccuracyPercent = 0f;
             }
@@ -209,6 +226,149 @@ namespace BetterAdofai.Modules.Display
             return _buffer.ToString();
         }
 
+        private void UpdateKps()
+        {
+            float now = Time.unscaledTime;
+
+            if (Input.anyKeyDown)
+            {
+                for (int i = 0; i < TrackedKeys.Length; i++)
+                {
+                    if (Input.GetKeyDown(TrackedKeys[i]))
+                    {
+                        _keyPressTimes.Enqueue(now);
+                    }
+                }
+            }
+
+            float cutoff = now - 1f;
+            while (_keyPressTimes.Count > 0 && _keyPressTimes.Peek() < cutoff)
+            {
+                _keyPressTimes.Dequeue();
+            }
+
+            Kps = _keyPressTimes.Count;
+        }
+
+        private void UpdateBestProgress()
+        {
+            string levelKey = GetLevelKey();
+            if (!string.Equals(levelKey, _lastLevelKey, StringComparison.Ordinal))
+            {
+                _lastLevelKey = levelKey;
+                _savedBestProgress = LoadSavedBestProgress();
+            }
+
+            _sessionBestByLevel.TryGetValue(levelKey, out float sessionBest);
+            float best = Mathf.Max(_savedBestProgress, Mathf.Max(sessionBest, ProgressPercent));
+            if (best > sessionBest)
+            {
+                _sessionBestByLevel[levelKey] = best;
+            }
+
+            BestProgressPercent = Mathf.Clamp(best, 0f, 100f);
+        }
+
+        private static string GetLevelKey()
+        {
+            var game = scnGame.instance;
+            if (game != null && !string.IsNullOrEmpty(game.levelPath))
+            {
+                return "custom:" + game.levelPath;
+            }
+
+            return "world:" + (scrController.currentWorldString ?? scrController.currentWorld.ToString());
+        }
+
+        private static float LoadSavedBestProgress()
+        {
+            try
+            {
+                var game = scnGame.instance;
+                if (game != null && !string.IsNullOrEmpty(game.levelPath))
+                {
+                    float customPct = Persistence.GetCustomWorldCompletion(ComputeMd5Hex(game.levelPath));
+                    return NormalizePercent(customPct);
+                }
+
+                if (scrController.currentWorld >= 0)
+                {
+                    float worldPct = Persistence.GetPercentCompletion(scrController.currentWorld);
+                    return NormalizePercent(worldPct);
+                }
+            }
+            catch
+            {
+                // Fallback to session tracking when level persistence is unavailable.
+            }
+
+            return 0f;
+        }
+
+        private static string ComputeMd5Hex(string input)
+        {
+            using (var md5 = MD5.Create())
+            {
+                byte[] hash = md5.ComputeHash(Encoding.UTF8.GetBytes(input));
+                var sb = new StringBuilder(hash.Length * 2);
+                for (int i = 0; i < hash.Length; i++)
+                {
+                    sb.Append(hash[i].ToString("x2"));
+                }
+                return sb.ToString();
+            }
+        }
+
+        private static float NormalizePercent(float raw)
+        {
+            if (raw <= 0f || float.IsNaN(raw))
+            {
+                return 0f;
+            }
+
+            return raw <= 1f ? raw * 100f : raw;
+        }
+
+        private static double ComputeTileBpm(scrFloor floor, double fallbackCbpm)
+        {
+            if (floor == null)
+            {
+                return fallbackCbpm;
+            }
+
+            try
+            {
+                if (floor.nextfloor != null)
+                {
+                    double delta = floor.nextfloor.entryTimePitchAdj - floor.entryTimePitchAdj;
+                    if (delta > 0.0005d && delta < 60d)
+                    {
+                        return 60d / delta;
+                    }
+                }
+
+                if (floor.prevfloor != null)
+                {
+                    double delta = floor.entryTimePitchAdj - floor.prevfloor.entryTimePitchAdj;
+                    if (delta > 0.0005d && delta < 60d)
+                    {
+                        return 60d / delta;
+                    }
+                }
+
+                if (floor.angleLength > 0.001d)
+                {
+                    return fallbackCbpm * (Math.PI / floor.angleLength);
+                }
+            }
+            catch
+            {
+                // Fall back to CBPM if floor timing fields are unavailable.
+            }
+
+            return fallbackCbpm;
+        }
+
         private bool TryResolveToken(string token, out string value)
         {
             switch (token.Trim().ToLowerInvariant())
@@ -239,15 +399,26 @@ namespace BetterAdofai.Modules.Display
                 case "progress":
                     value = ProgressPercent.ToString("0.0");
                     return true;
+                case "best":
+                case "best_progress":
+                    value = BestProgressPercent.ToString("0.0");
+                    return true;
                 case "bpm":
                     value = FormatBpm(SongBpm);
                     return true;
+                case "cbpm":
+                    value = FormatBpm(CurrentBpm);
+                    return true;
+                case "tbpm":
                 case "tilebpm":
                 case "tile_bpm":
                     value = FormatBpm(TileBpm);
                     return true;
                 case "speed":
                     value = SpeedMultiplier.ToString("0.##");
+                    return true;
+                case "kps":
+                    value = Kps.ToString();
                     return true;
                 case "fps":
                     value = Fps.ToString();
@@ -262,6 +433,29 @@ namespace BetterAdofai.Modules.Display
                     value = null;
                     return false;
             }
+        }
+
+        private static KeyCode[] BuildTrackedKeys()
+        {
+            var keys = new List<KeyCode>(96);
+            for (KeyCode k = KeyCode.A; k <= KeyCode.Z; k++) keys.Add(k);
+            for (KeyCode k = KeyCode.Alpha0; k <= KeyCode.Alpha9; k++) keys.Add(k);
+            for (KeyCode k = KeyCode.Keypad0; k <= KeyCode.Keypad9; k++) keys.Add(k);
+
+            keys.AddRange(new[]
+            {
+                KeyCode.Space, KeyCode.Return, KeyCode.Tab, KeyCode.Backspace,
+                KeyCode.LeftShift, KeyCode.RightShift,
+                KeyCode.LeftControl, KeyCode.RightControl,
+                KeyCode.LeftAlt, KeyCode.RightAlt,
+                KeyCode.UpArrow, KeyCode.DownArrow, KeyCode.LeftArrow, KeyCode.RightArrow,
+                KeyCode.Comma, KeyCode.Period, KeyCode.Slash, KeyCode.Semicolon,
+                KeyCode.Quote, KeyCode.LeftBracket, KeyCode.RightBracket,
+                KeyCode.Minus, KeyCode.Equals, KeyCode.BackQuote, KeyCode.Backslash,
+                KeyCode.Mouse0, KeyCode.Mouse1, KeyCode.Mouse2
+            });
+
+            return keys.ToArray();
         }
 
         private static string FormatTime(double seconds, bool includeCentiseconds)
