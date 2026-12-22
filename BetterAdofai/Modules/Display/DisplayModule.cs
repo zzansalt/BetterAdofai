@@ -1,6 +1,7 @@
 using System;
 using System.Collections.Generic;
 using BetterAdofai.Core;
+using TMPro;
 using UnityEngine;
 using UnityEngine.UI;
 
@@ -30,9 +31,8 @@ namespace BetterAdofai.Modules.Display
             public DisplayItem Item;
             public GameObject GameObject;
             public RectTransform Rect;
-            public Text Text;
-            public Outline Outline;
-            public Shadow Shadow;
+            public TextMeshProUGUI Text;
+            public Material CustomMaterial;
             public Image EditBox;
             public Image ResizeHandle;
             public string LastText;
@@ -60,7 +60,7 @@ namespace BetterAdofai.Modules.Display
         private GameObject _editOverlayObject;
         private RectTransform _editSaveButtonRect;
         private RectTransform _editCancelButtonRect;
-        private Text _editStatusText;
+        private TextMeshProUGUI _editStatusText;
         private DisplayView _draggingView;
         private bool _isResizing;
         private Vector2 _dragStartLocalMouse;
@@ -517,7 +517,7 @@ namespace BetterAdofai.Modules.Display
             for (int i = 0; i < Settings.Items.Count; i++)
             {
                 var item = Settings.Items[i];
-                var go = new GameObject($"DisplayItem_{i}", typeof(RectTransform), typeof(Text));
+                var go = new GameObject($"DisplayItem_{i}", typeof(RectTransform), typeof(TextMeshProUGUI));
                 go.transform.SetParent(OverlayRoot, false);
 
                 var rect = go.GetComponent<RectTransform>();
@@ -528,31 +528,16 @@ namespace BetterAdofai.Modules.Display
                 rect.anchoredPosition = new Vector2(item.OffsetX, item.OffsetY);
                 rect.sizeDelta = new Vector2(960f, 120f);
 
-                var text = go.GetComponent<Text>();
-                text.font = FontManager.GetFont(item.FontName, Mathf.Clamp(item.FontSize, 16, 48));
-                text.fontStyle = FontManager.GetFontStyle(item.FontName);
+                var text = go.GetComponent<TextMeshProUGUI>();
+                text.font = FontManager.GetTmpFont(item.FontName);
                 text.fontSize = Mathf.Clamp(item.FontSize, 8, 128);
-                text.alignment = item.Anchor;
-                text.horizontalOverflow = HorizontalWrapMode.Overflow;
-                text.verticalOverflow = VerticalWrapMode.Overflow;
+                text.alignment = ToTmpAlignment(item.Anchor);
+                text.textWrappingMode = TextWrappingModes.NoWrap;
+                text.overflowMode = TextOverflowModes.Overflow;
                 text.raycastTarget = false;
                 text.color = ParseColor(item.ColorHex);
 
-                Outline outline = null;
-                if (item.Outline)
-                {
-                    outline = go.AddComponent<Outline>();
-                    outline.effectColor = new Color(0f, 0f, 0f, 0.85f);
-                    outline.effectDistance = new Vector2(1.5f, -1.5f);
-                }
-
-                Shadow shadow = null;
-                if (item.Shadow)
-                {
-                    shadow = go.AddComponent<Shadow>();
-                    shadow.effectColor = new Color(0f, 0f, 0f, 0.65f);
-                    shadow.effectDistance = new Vector2(2f, -2f);
-                }
+                Material customMat = ApplyTmpEffects(text, item.Outline, item.Shadow);
 
                 string initialText = _data.Format(item.Template);
                 text.text = initialText;
@@ -564,8 +549,7 @@ namespace BetterAdofai.Modules.Display
                     GameObject = go,
                     Rect = rect,
                     Text = text,
-                    Outline = outline,
-                    Shadow = shadow,
+                    CustomMaterial = customMat,
                     LastText = initialText
                 };
 
@@ -668,8 +652,7 @@ namespace BetterAdofai.Modules.Display
                 UnityEngine.Object.Destroy(_editOverlayObject);
             }
 
-            Font uiFont = FontManager.GetFont(FontManager.DefaultFontId, 20);
-            FontStyle uiStyle = FontManager.GetFontStyle(FontManager.DefaultFontId);
+            TMP_FontAsset uiFont = FontManager.GetTmpFont(FontManager.DefaultFontId);
 
             _editOverlayObject = new GameObject("Display_PositionEditOverlay", typeof(RectTransform), typeof(Image));
             _editOverlayObject.transform.SetParent(OverlayRoot, false);
@@ -698,7 +681,7 @@ namespace BetterAdofai.Modules.Display
             barImage.color = new Color(0.08f, 0.08f, 0.1f, 0.9f);
             barImage.raycastTarget = false;
 
-            var labelObj = new GameObject("StatusLabel", typeof(RectTransform), typeof(Text));
+            var labelObj = new GameObject("StatusLabel", typeof(RectTransform), typeof(TextMeshProUGUI));
             labelObj.transform.SetParent(bar.transform, false);
             var labelRect = labelObj.GetComponent<RectTransform>();
             labelRect.anchorMin = new Vector2(0f, 0f);
@@ -706,22 +689,22 @@ namespace BetterAdofai.Modules.Display
             labelRect.offsetMin = new Vector2(18f, 0f);
             labelRect.offsetMax = new Vector2(-248f, 0f);
 
-            _editStatusText = labelObj.GetComponent<Text>();
+            _editStatusText = labelObj.GetComponent<TextMeshProUGUI>();
             _editStatusText.font = uiFont;
-            _editStatusText.fontStyle = uiStyle;
             _editStatusText.fontSize = 18;
-            _editStatusText.alignment = TextAnchor.MiddleLeft;
+            _editStatusText.alignment = TextAlignmentOptions.MidlineLeft;
+            _editStatusText.textWrappingMode = TextWrappingModes.NoWrap;
             _editStatusText.color = Color.white;
             _editStatusText.raycastTarget = false;
             _editStatusText.text = Loc.T("display.edit_hint");
 
             _editSaveButtonRect = CreateToolbarButton(bar.transform, Loc.T("display.edit_save"), new Vector2(-128f, 0f),
-                new Color(0.18f, 0.56f, 0.34f, 1f), uiFont, uiStyle);
+                new Color(0.18f, 0.56f, 0.34f, 1f), uiFont);
             _editCancelButtonRect = CreateToolbarButton(bar.transform, Loc.T("display.edit_cancel"), new Vector2(-16f, 0f),
-                new Color(0.58f, 0.2f, 0.2f, 1f), uiFont, uiStyle);
+                new Color(0.58f, 0.2f, 0.2f, 1f), uiFont);
         }
 
-        private static RectTransform CreateToolbarButton(Transform parent, string label, Vector2 anchoredPos, Color bgColor, Font font, FontStyle fontStyle)
+        private static RectTransform CreateToolbarButton(Transform parent, string label, Vector2 anchoredPos, Color bgColor, TMP_FontAsset font)
         {
             var btnObj = new GameObject($"Btn_{label}", typeof(RectTransform), typeof(Image));
             btnObj.transform.SetParent(parent, false);
@@ -736,7 +719,7 @@ namespace BetterAdofai.Modules.Display
             img.color = bgColor;
             img.raycastTarget = false;
 
-            var txtObj = new GameObject("Text", typeof(RectTransform), typeof(Text));
+            var txtObj = new GameObject("Text", typeof(RectTransform), typeof(TextMeshProUGUI));
             txtObj.transform.SetParent(btnObj.transform, false);
             var txtRect = txtObj.GetComponent<RectTransform>();
             txtRect.anchorMin = Vector2.zero;
@@ -744,11 +727,11 @@ namespace BetterAdofai.Modules.Display
             txtRect.offsetMin = Vector2.zero;
             txtRect.offsetMax = Vector2.zero;
 
-            var txt = txtObj.GetComponent<Text>();
+            var txt = txtObj.GetComponent<TextMeshProUGUI>();
             txt.font = font;
-            txt.fontStyle = fontStyle;
             txt.fontSize = 16;
-            txt.alignment = TextAnchor.MiddleCenter;
+            txt.alignment = TextAlignmentOptions.Center;
+            txt.textWrappingMode = TextWrappingModes.NoWrap;
             txt.color = Color.white;
             txt.raycastTarget = false;
             txt.text = label;
@@ -948,7 +931,7 @@ namespace BetterAdofai.Modules.Display
         private static void ApplyItemFontSize(DisplayView view, int size)
         {
             int clamped = Mathf.Clamp(size, 10, 128);
-            if (view.Item.FontSize == clamped && view.Text.fontSize == clamped)
+            if (view.Item.FontSize == clamped && Mathf.Approximately(view.Text.fontSize, clamped))
             {
                 return;
             }
@@ -965,6 +948,11 @@ namespace BetterAdofai.Modules.Display
         {
             for (int i = 0; i < _views.Count; i++)
             {
+                if (_views[i].CustomMaterial != null)
+                {
+                    UnityEngine.Object.Destroy(_views[i].CustomMaterial);
+                }
+
                 if (_views[i].GameObject != null)
                 {
                     UnityEngine.Object.Destroy(_views[i].GameObject);
@@ -972,6 +960,57 @@ namespace BetterAdofai.Modules.Display
             }
 
             _views.Clear();
+        }
+
+        private static Material ApplyTmpEffects(TextMeshProUGUI text, bool outline, bool shadow)
+        {
+            if ((!outline && !shadow) || text.fontSharedMaterial == null)
+            {
+                return null;
+            }
+
+            ShaderUtilities.GetShaderPropertyIDs();
+            var mat = new Material(text.fontSharedMaterial)
+            {
+                hideFlags = HideFlags.DontSave
+            };
+
+            if (outline)
+            {
+                mat.EnableKeyword(ShaderUtilities.Keyword_Outline);
+                mat.SetFloat(ShaderUtilities.ID_OutlineWidth, 0.18f);
+                mat.SetColor(ShaderUtilities.ID_OutlineColor, new Color(0f, 0f, 0f, 0.85f));
+            }
+
+            if (shadow)
+            {
+                mat.EnableKeyword(ShaderUtilities.Keyword_Underlay);
+                mat.SetColor(ShaderUtilities.ID_UnderlayColor, new Color(0f, 0f, 0f, 0.65f));
+                mat.SetFloat(ShaderUtilities.ID_UnderlayOffsetX, 0.5f);
+                mat.SetFloat(ShaderUtilities.ID_UnderlayOffsetY, -0.5f);
+                mat.SetFloat(ShaderUtilities.ID_UnderlaySoftness, 0.2f);
+            }
+
+            text.fontSharedMaterial = mat;
+            text.UpdateMeshPadding();
+            return mat;
+        }
+
+        private static TextAlignmentOptions ToTmpAlignment(TextAnchor anchor)
+        {
+            switch (anchor)
+            {
+                case TextAnchor.UpperLeft: return TextAlignmentOptions.TopLeft;
+                case TextAnchor.UpperCenter: return TextAlignmentOptions.Top;
+                case TextAnchor.UpperRight: return TextAlignmentOptions.TopRight;
+                case TextAnchor.MiddleLeft: return TextAlignmentOptions.Left;
+                case TextAnchor.MiddleCenter: return TextAlignmentOptions.Center;
+                case TextAnchor.MiddleRight: return TextAlignmentOptions.Right;
+                case TextAnchor.LowerLeft: return TextAlignmentOptions.BottomLeft;
+                case TextAnchor.LowerCenter: return TextAlignmentOptions.Bottom;
+                case TextAnchor.LowerRight: return TextAlignmentOptions.BottomRight;
+                default: return TextAlignmentOptions.TopLeft;
+            }
         }
 
         private static Color ParseColor(string hex)
