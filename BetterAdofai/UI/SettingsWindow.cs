@@ -227,13 +227,6 @@ namespace BetterAdofai.UI
                 DrawFontRow(general, FontManager.DefaultFontId, defaultLabel, currentFont == FontManager.DefaultFontId);
             }
 
-            string gameLabel = Loc.T("font.game");
-            if (MatchesSearch(gameLabel) || MatchesSearch("game"))
-            {
-                matchCount++;
-                DrawFontRow(general, FontManager.GameFontId, gameLabel, currentFont == FontManager.GameFontId);
-            }
-
             for (int i = 0; i < fonts.Length; i++)
             {
                 string fontName = fonts[i];

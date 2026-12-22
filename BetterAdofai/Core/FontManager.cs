@@ -2,18 +2,16 @@ using System;
 using System.Collections.Generic;
 using System.IO;
 using System.Runtime.InteropServices;
-using TMPro;
 using UnityEngine;
 
 namespace BetterAdofai.Core
 {
     /// <summary>
-    /// 모드 내장 기본 폰트(카페24 써라운드), 게임 폰트, OS 설치 폰트의 조회 및 캐싱을 관리합니다.
+    /// 모드 내장 기본 폰트(카페24 써라운드) 및 OS 설치 폰트의 조회·캐싱을 관리합니다.
     /// </summary>
     public static class FontManager
     {
         public const string DefaultFontId = "Default";
-        public const string GameFontId = "GameFont";
         private const string BundledFontFileName = "Cafe24Ssurround-v2.0.ttf";
         private const uint FR_PRIVATE = 0x10;
 
@@ -22,7 +20,6 @@ namespace BetterAdofai.Core
 
         private static string _bundledFontPath;
         private static Font _bundledFont;
-        private static bool _loggedGameFont;
         private static string[] _installedFonts;
         private static HashSet<string> _installedFontSet;
 
@@ -52,14 +49,10 @@ namespace BetterAdofai.Core
         {
             if (string.IsNullOrWhiteSpace(fontId) ||
                 string.Equals(fontId, DefaultFontId, StringComparison.OrdinalIgnoreCase) ||
+                string.Equals(fontId, "GameFont", StringComparison.OrdinalIgnoreCase) ||
                 string.Equals(fontId, "Cafe24 Ssurround", StringComparison.OrdinalIgnoreCase))
             {
                 return DefaultFontId;
-            }
-
-            if (string.Equals(fontId, GameFontId, StringComparison.OrdinalIgnoreCase))
-            {
-                return GameFontId;
             }
 
             return fontId.Trim();
@@ -71,11 +64,6 @@ namespace BetterAdofai.Core
             if (id == DefaultFontId)
             {
                 return Loc.T("font.default");
-            }
-
-            if (id == GameFontId)
-            {
-                return Loc.T("font.game");
             }
 
             return id;
@@ -142,61 +130,6 @@ namespace BetterAdofai.Core
             return _bundledFont;
         }
 
-        public static Font GetGameFont()
-        {
-            Font resolved = null;
-
-            try
-            {
-                FontData data = RDString.GetFontDataForLanguage(RDString.language);
-                resolved = ExtractSourceFont(data.fontTMP) ?? data.font;
-            }
-            catch
-            {
-                // Ignore if called before RDString is initialized.
-            }
-
-            if (resolved == null && GUI.skin != null)
-            {
-                resolved = GUI.skin.font;
-            }
-
-            if (resolved != null && !_loggedGameFont)
-            {
-                _loggedGameFont = true;
-                Main.ModEntry?.Logger.Log($"[FontManager] GameFont resolved: {resolved.name}");
-            }
-
-            return resolved;
-        }
-
-        private static Font ExtractSourceFont(TMP_FontAsset tmpFont)
-        {
-            if (tmpFont == null)
-            {
-                return null;
-            }
-
-            if (tmpFont.sourceFontFile != null)
-            {
-                return tmpFont.sourceFontFile;
-            }
-
-            if (tmpFont.fallbackFontAssetTable != null)
-            {
-                for (int i = 0; i < tmpFont.fallbackFontAssetTable.Count; i++)
-                {
-                    TMP_FontAsset fb = tmpFont.fallbackFontAssetTable[i];
-                    if (fb != null && fb.sourceFontFile != null)
-                    {
-                        return fb.sourceFontFile;
-                    }
-                }
-            }
-
-            return null;
-        }
-
         public static Font GetFont(string fontId, int baseSize = 16)
         {
             string id = NormalizeFontId(fontId);
@@ -207,14 +140,6 @@ namespace BetterAdofai.Core
                 if (bundled != null)
                 {
                     return bundled;
-                }
-            }
-            else if (id == GameFontId)
-            {
-                Font gameFont = GetGameFont();
-                if (gameFont != null)
-                {
-                    return gameFont;
                 }
             }
             else
@@ -238,12 +163,12 @@ namespace BetterAdofai.Core
                     }
                     catch
                     {
-                        // Fall through to bundled / game font.
+                        // Fall through to bundled font.
                     }
                 }
             }
 
-            return GetBundledDefaultFont() ?? GetGameFont() ?? Resources.GetBuiltinResource<Font>("Arial.ttf");
+            return GetBundledDefaultFont() ?? Resources.GetBuiltinResource<Font>("Arial.ttf");
         }
 
         /// <summary>
@@ -256,11 +181,6 @@ namespace BetterAdofai.Core
             if (id == DefaultFontId)
             {
                 return GetBundledDefaultFont();
-            }
-
-            if (id == GameFontId)
-            {
-                return GetGameFont();
             }
 
             if (FontCache.TryGetValue(id, out Font cached))

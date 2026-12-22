@@ -21,7 +21,6 @@
     "general.accent": "Accent Color",
     "general.accent_desc": "Color for buttons and tabs in settings. (#RRGGBB)",
     "font.default": "Default (Cafe24 Ssurround)",
-    "font.game": "Game Font",
     "info.mod": "Mod",
     "info.version": "Version",
     "info.repo": "Repository",
