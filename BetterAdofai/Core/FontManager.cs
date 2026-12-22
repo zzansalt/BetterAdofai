@@ -8,19 +8,14 @@ using UnityEngine;
 namespace BetterAdofai.Core
 {
     /// <summary>
-    /// 모드 내장 기본 폰트(카페24 써라운드) 및 OS 설치 폰트의 조회·검증·캐싱을 관리합니다.
+    /// 모드 내장 기본 폰트(카페24 써라운드) 및 OS 설치 폰트의 조회·캐싱을 관리합니다.
     /// </summary>
     public static class FontManager
     {
         public const string DefaultFontId = "Default";
         private const string BundledFontFileName = "Cafe24Ssurround-v2.0.ttf";
-        private const string BundledFontRegistryName = "Cafe24 Ssurround Bold (TrueType)";
-
-        private static readonly string[] BundledFontFamilyCandidates =
-        {
-            "Cafe24 Ssurround Bold",
-            "Cafe24 Ssurround"
-        };
+        private const string BundledFontRegistryName = "Cafe24 Ssurround (TrueType)";
+        private const string BundledFontFamilyName = "Cafe24 Ssurround";
 
         private static readonly string[] SafeFallbackFamilies =
         {
@@ -30,6 +25,21 @@ namespace BetterAdofai.Core
             "Batang",
             "Arial"
         };
+
+        // Unity 6 IMGUI(TextCore)에서 Regular 스타일을 찾지 못해 텍스트 렌더링이 깨지는 가변/특수 폰트
+        private static readonly HashSet<string> IncompatibleImGuiFonts =
+            new HashSet<string>(StringComparer.OrdinalIgnoreCase)
+            {
+                "Cafe24 Ssurround Bold",
+                "Cascadia Code",
+                "Cascadia Mono",
+                "Lucida Handwriting",
+                "Moba_Font",
+                "Noto Sans KR",
+                "Noto Serif KR",
+                "Segoe UI Emoji",
+                "Sitka"
+            };
 
         private static readonly string[] BrokenStyleSuffixes =
         {
@@ -71,12 +81,12 @@ namespace BetterAdofai.Core
         private static readonly Dictionary<string, Font> FontCache =
             new Dictionary<string, Font>(StringComparer.OrdinalIgnoreCase);
 
-        private static string _bundledFontPath;
         private static Font _bundledFont;
         private static bool _bundledFontTried;
         private static Font _safeFallbackFont;
         private static string[] _installedFonts;
         private static HashSet<string> _installedFontSet;
+        private static HashSet<string> _rawOsFontSet;
 
         [DllImport("gdi32.dll", CharSet = CharSet.Unicode)]
         private static extern int AddFontResourceW(string lpszFilename);
@@ -89,14 +99,11 @@ namespace BetterAdofai.Core
             }
 
             string path = Path.Combine(modPath, "Font", BundledFontFileName);
-            if (!File.Exists(path))
+            if (File.Exists(path))
             {
-                Main.ModEntry?.Logger.Warning($"[FontManager] 기본 폰트 파일을 찾을 수 없습니다: {path}");
-                return;
+                EnsureBundledFontRegistered(path);
             }
 
-            _bundledFontPath = path;
-            EnsureBundledFontRegistered(path);
             RefreshInstalledFonts();
         }
 
@@ -105,7 +112,7 @@ namespace BetterAdofai.Core
             if (string.IsNullOrWhiteSpace(fontId) ||
                 string.Equals(fontId, DefaultFontId, StringComparison.OrdinalIgnoreCase) ||
                 string.Equals(fontId, "GameFont", StringComparison.OrdinalIgnoreCase) ||
-                string.Equals(fontId, "Cafe24 Ssurround", StringComparison.OrdinalIgnoreCase) ||
+                string.Equals(fontId, BundledFontFamilyName, StringComparison.OrdinalIgnoreCase) ||
                 string.Equals(fontId, "Cafe24 Ssurround Bold", StringComparison.OrdinalIgnoreCase))
             {
                 return DefaultFontId;
@@ -149,13 +156,15 @@ namespace BetterAdofai.Core
                 }
             }
 
+            _rawOsFontSet = allValid;
+
             var filteredSet = new HashSet<string>(StringComparer.OrdinalIgnoreCase);
             var filteredList = new List<string>(allValid.Count);
 
             foreach (string name in allValid)
             {
-                if (string.Equals(name, "Cafe24 Ssurround", StringComparison.OrdinalIgnoreCase) ||
-                    string.Equals(name, "Cafe24 Ssurround Bold", StringComparison.OrdinalIgnoreCase))
+                if (string.Equals(name, BundledFontFamilyName, StringComparison.OrdinalIgnoreCase) ||
+                    IncompatibleImGuiFonts.Contains(name))
                 {
                     continue;
                 }
@@ -210,19 +219,18 @@ namespace BetterAdofai.Core
 
             _bundledFontTried = true;
 
-            for (int i = 0; i < BundledFontFamilyCandidates.Length; i++)
+            if (_rawOsFontSet == null)
             {
-                Font candidate = TryCreateVerifiedOsFont(BundledFontFamilyCandidates[i], 24);
-                if (candidate != null)
-                {
-                    _bundledFont = candidate;
-                    Main.ModEntry?.Logger.Log($"[FontManager] 기본 폰트 로드됨: {BundledFontFamilyCandidates[i]}");
-                    return _bundledFont;
-                }
+                RefreshInstalledFonts();
             }
 
-            Main.ModEntry?.Logger.Warning("[FontManager] 카페24 써라운드 OS 폰트 로드 실패 — 대체 한글 폰트를 사용합니다.");
-            return null;
+            // Unity 6 IMGUI(TextCore)는 OS에 Regular 스타일로 등록된 패밀리만 안전하게 로드합니다.
+            if (_rawOsFontSet.Contains(BundledFontFamilyName))
+            {
+                _bundledFont = TryCreateOsFont(BundledFontFamilyName, 20);
+            }
+
+            return _bundledFont;
         }
 
         public static Font GetFont(string fontId, int baseSize = 16)
@@ -237,7 +245,7 @@ namespace BetterAdofai.Core
                     return bundled;
                 }
             }
-            else
+            else if (IsFontInstalled(id))
             {
                 if (FontCache.TryGetValue(id, out Font cached))
                 {
@@ -246,9 +254,9 @@ namespace BetterAdofai.Core
                         return cached;
                     }
                 }
-                else if (IsFontInstalled(id))
+                else
                 {
-                    Font osFont = TryCreateVerifiedOsFont(id, baseSize);
+                    Font osFont = TryCreateOsFont(id, baseSize);
                     FontCache[id] = osFont;
                     if (osFont != null)
                     {
@@ -257,7 +265,7 @@ namespace BetterAdofai.Core
                 }
             }
 
-            return GetBundledDefaultFont() ?? GetSafeFallbackFont();
+            return GetSafeFallbackFont();
         }
 
         /// <summary>
@@ -269,7 +277,7 @@ namespace BetterAdofai.Core
 
             if (id == DefaultFontId)
             {
-                return GetBundledDefaultFont();
+                return GetBundledDefaultFont() ?? GetSafeFallbackFont();
             }
 
             if (FontCache.TryGetValue(id, out Font cached))
@@ -282,7 +290,7 @@ namespace BetterAdofai.Core
                 return null;
             }
 
-            Font osFont = TryCreateVerifiedOsFont(id, 16);
+            Font osFont = TryCreateOsFont(id, 16);
             FontCache[id] = osFont;
             return osFont;
         }
@@ -294,13 +302,22 @@ namespace BetterAdofai.Core
                 return _safeFallbackFont;
             }
 
+            if (_rawOsFontSet == null)
+            {
+                RefreshInstalledFonts();
+            }
+
             for (int i = 0; i < SafeFallbackFamilies.Length; i++)
             {
-                Font candidate = TryCreateVerifiedOsFont(SafeFallbackFamilies[i], 24);
-                if (candidate != null)
+                string family = SafeFallbackFamilies[i];
+                if (_rawOsFontSet.Contains(family))
                 {
-                    _safeFallbackFont = candidate;
-                    return _safeFallbackFont;
+                    Font candidate = TryCreateOsFont(family, 20);
+                    if (candidate != null)
+                    {
+                        _safeFallbackFont = candidate;
+                        return _safeFallbackFont;
+                    }
                 }
             }
 
@@ -309,27 +326,11 @@ namespace BetterAdofai.Core
             return _safeFallbackFont;
         }
 
-        /// <summary>
-        /// Unity 6에서 실제 글리프가 생성되는 유효한 OS 동적 폰트인지 검증 후 반환합니다.
-        /// </summary>
-        private static Font TryCreateVerifiedOsFont(string fontName, int baseSize)
+        private static Font TryCreateOsFont(string fontName, int baseSize)
         {
             try
             {
-                Font font = Font.CreateDynamicFontFromOSFont(fontName, baseSize);
-                if (font == null)
-                {
-                    return null;
-                }
-
-                font.RequestCharactersInTexture("A0", baseSize);
-                if (font.GetCharacterInfo('A', out _, baseSize) || font.GetCharacterInfo('0', out _, baseSize))
-                {
-                    return font;
-                }
-
-                UnityEngine.Object.Destroy(font);
-                return null;
+                return Font.CreateDynamicFontFromOSFont(fontName, baseSize);
             }
             catch
             {
