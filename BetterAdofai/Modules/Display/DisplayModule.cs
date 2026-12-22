@@ -34,13 +34,20 @@ namespace BetterAdofai.Modules.Display
             public Outline Outline;
             public Shadow Shadow;
             public Image EditBox;
+            public Image ResizeHandle;
             public string LastText;
+        }
+
+        private struct EditSnapshot
+        {
+            public Vector2 Offset;
+            public int FontSize;
         }
 
         private readonly DisplayDataProvider _data = new DisplayDataProvider();
         private readonly List<DisplayView> _views = new List<DisplayView>();
         private readonly HashSet<int> _expandedIndices = new HashSet<int>();
-        private readonly Dictionary<DisplayItem, Vector2> _editBackupOffsets = new Dictionary<DisplayItem, Vector2>();
+        private readonly Dictionary<DisplayItem, EditSnapshot> _editBackupStates = new Dictionary<DisplayItem, EditSnapshot>();
 
         private bool _viewsDirty = true;
         private bool _showPlaceholders;
@@ -55,8 +62,10 @@ namespace BetterAdofai.Modules.Display
         private RectTransform _editCancelButtonRect;
         private Text _editStatusText;
         private DisplayView _draggingView;
+        private bool _isResizing;
         private Vector2 _dragStartLocalMouse;
         private Vector2 _dragStartOffset;
+        private int _dragStartFontSize;
 
         public override void OnOverlayInit(RectTransform root)
         {
@@ -580,15 +589,20 @@ namespace BetterAdofai.Modules.Display
                 return;
             }
 
-            _editBackupOffsets.Clear();
+            _editBackupStates.Clear();
             for (int i = 0; i < Settings.Items.Count; i++)
             {
                 var item = Settings.Items[i];
-                _editBackupOffsets[item] = new Vector2(item.OffsetX, item.OffsetY);
+                _editBackupStates[item] = new EditSnapshot
+                {
+                    Offset = new Vector2(item.OffsetX, item.OffsetY),
+                    FontSize = item.FontSize
+                };
             }
 
             _isEditingPositions = true;
             _draggingView = null;
+            _isResizing = false;
             OverlayRoot.gameObject.SetActive(true);
             CreateEditOverlayUI();
 
@@ -607,10 +621,11 @@ namespace BetterAdofai.Modules.Display
 
             if (!save)
             {
-                foreach (var pair in _editBackupOffsets)
+                foreach (var pair in _editBackupStates)
                 {
-                    pair.Key.OffsetX = pair.Value.x;
-                    pair.Key.OffsetY = pair.Value.y;
+                    pair.Key.OffsetX = pair.Value.Offset.x;
+                    pair.Key.OffsetY = pair.Value.Offset.y;
+                    pair.Key.FontSize = pair.Value.FontSize;
                 }
             }
             else
@@ -618,8 +633,9 @@ namespace BetterAdofai.Modules.Display
                 Main.Modules?.SaveAllSettings();
             }
 
-            _editBackupOffsets.Clear();
+            _editBackupStates.Clear();
             _draggingView = null;
+            _isResizing = false;
             _isEditingPositions = false;
 
             for (int i = 0; i < _views.Count; i++)
@@ -628,6 +644,7 @@ namespace BetterAdofai.Modules.Display
                 {
                     UnityEngine.Object.Destroy(_views[i].EditBox.gameObject);
                     _views[i].EditBox = null;
+                    _views[i].ResizeHandle = null;
                 }
             }
 
@@ -673,7 +690,7 @@ namespace BetterAdofai.Modules.Display
             barRect.anchorMax = new Vector2(0.5f, 1f);
             barRect.pivot = new Vector2(0.5f, 1f);
             barRect.anchoredPosition = new Vector2(0f, -20f);
-            barRect.sizeDelta = new Vector2(760f, 56f);
+            barRect.sizeDelta = new Vector2(880f, 56f);
 
             var barImage = bar.GetComponent<Image>();
             barImage.color = new Color(0.08f, 0.08f, 0.1f, 0.9f);
@@ -685,7 +702,7 @@ namespace BetterAdofai.Modules.Display
             labelRect.anchorMin = new Vector2(0f, 0f);
             labelRect.anchorMax = new Vector2(1f, 1f);
             labelRect.offsetMin = new Vector2(18f, 0f);
-            labelRect.offsetMax = new Vector2(-240f, 0f);
+            labelRect.offsetMax = new Vector2(-248f, 0f);
 
             _editStatusText = labelObj.GetComponent<Text>();
             _editStatusText.font = uiFont;
@@ -693,11 +710,11 @@ namespace BetterAdofai.Modules.Display
             _editStatusText.alignment = TextAnchor.MiddleLeft;
             _editStatusText.color = Color.white;
             _editStatusText.raycastTarget = false;
-            _editStatusText.text = "위치 편집 모드 — 항목을 드래그해 이동 (ESC: 저장 후 닫기)";
+            _editStatusText.text = Loc.T("display.edit_hint");
 
-            _editSaveButtonRect = CreateToolbarButton(bar.transform, "저장 후 닫기", new Vector2(-128f, 0f),
+            _editSaveButtonRect = CreateToolbarButton(bar.transform, Loc.T("display.edit_save"), new Vector2(-128f, 0f),
                 new Color(0.18f, 0.56f, 0.34f, 1f), uiFont);
-            _editCancelButtonRect = CreateToolbarButton(bar.transform, "취소", new Vector2(-16f, 0f),
+            _editCancelButtonRect = CreateToolbarButton(bar.transform, Loc.T("display.edit_cancel"), new Vector2(-16f, 0f),
                 new Color(0.58f, 0.2f, 0.2f, 1f), uiFont);
         }
 
@@ -758,13 +775,27 @@ namespace BetterAdofai.Modules.Display
             img.color = new Color(0.25f, 0.6f, 1f, 0.25f);
             img.raycastTarget = false;
 
+            var handleObj = new GameObject("ResizeHandle", typeof(RectTransform), typeof(Image));
+            handleObj.transform.SetParent(boxObj.transform, false);
+            var handleRect = handleObj.GetComponent<RectTransform>();
+            handleRect.anchorMin = new Vector2(1f, 0f);
+            handleRect.anchorMax = new Vector2(1f, 0f);
+            handleRect.pivot = new Vector2(1f, 0f);
+            handleRect.anchoredPosition = Vector2.zero;
+            handleRect.sizeDelta = new Vector2(18f, 18f);
+
+            var handleImg = handleObj.GetComponent<Image>();
+            handleImg.color = new Color(0.49f, 0.55f, 1f, 0.9f);
+            handleImg.raycastTarget = false;
+
             view.EditBox = img;
+            view.ResizeHandle = handleImg;
         }
 
         private static Vector2 GetViewHitSize(DisplayView view)
         {
-            float width = Mathf.Max(140f, view.Text.preferredWidth + 24f);
-            float height = Mathf.Max(36f, view.Text.preferredHeight + 12f);
+            float width = Mathf.Max(140f, view.Text.preferredWidth + 28f);
+            float height = Mathf.Max(40f, view.Text.preferredHeight + 16f);
             return new Vector2(width, height);
         }
 
@@ -787,6 +818,31 @@ namespace BetterAdofai.Modules.Display
 
             Vector2 screenPos = Input.mousePosition;
 
+            // 마우스 휠로 호버 중인 항목의 크기를 미세 조절
+            float scrollY = Input.mouseScrollDelta.y;
+            if (Mathf.Abs(scrollY) > 0.01f && _draggingView == null)
+            {
+                for (int i = _views.Count - 1; i >= 0; i--)
+                {
+                    var view = _views[i];
+                    if (!view.GameObject.activeSelf || view.EditBox == null)
+                    {
+                        continue;
+                    }
+
+                    if (RectTransformUtility.RectangleContainsScreenPoint(view.EditBox.rectTransform, screenPos, null))
+                    {
+                        int step = scrollY > 0f ? 2 : -2;
+                        ApplyItemFontSize(view, view.Item.FontSize + step);
+                        if (_editStatusText != null)
+                        {
+                            _editStatusText.text = Loc.F("display.edit_resizing", view.Item.Name, view.Item.FontSize);
+                        }
+                        break;
+                    }
+                }
+            }
+
             if (Input.GetMouseButtonDown(0))
             {
                 if (_editSaveButtonRect != null && RectTransformUtility.RectangleContainsScreenPoint(_editSaveButtonRect, screenPos, null))
@@ -801,6 +857,7 @@ namespace BetterAdofai.Modules.Display
                     return;
                 }
 
+                // 리사이즈 핸들을 본체 박스보다 먼저 검사해 모서리 드래그가 우선 잡히도록 함
                 for (int i = _views.Count - 1; i >= 0; i--)
                 {
                     var view = _views[i];
@@ -809,9 +866,22 @@ namespace BetterAdofai.Modules.Display
                         continue;
                     }
 
+                    if (view.ResizeHandle != null &&
+                        RectTransformUtility.RectangleContainsScreenPoint(view.ResizeHandle.rectTransform, screenPos, null))
+                    {
+                        _draggingView = view;
+                        _isResizing = true;
+                        RectTransformUtility.ScreenPointToLocalPointInRectangle(OverlayRoot, screenPos, null, out _dragStartLocalMouse);
+                        _dragStartFontSize = view.Item.FontSize;
+                        view.ResizeHandle.color = new Color(0.25f, 0.9f, 0.55f, 1f);
+                        view.EditBox.color = new Color(0.25f, 0.85f, 0.55f, 0.32f);
+                        break;
+                    }
+
                     if (RectTransformUtility.RectangleContainsScreenPoint(view.EditBox.rectTransform, screenPos, null))
                     {
                         _draggingView = view;
+                        _isResizing = false;
                         RectTransformUtility.ScreenPointToLocalPointInRectangle(OverlayRoot, screenPos, null, out _dragStartLocalMouse);
                         _dragStartOffset = new Vector2(view.Item.OffsetX, view.Item.OffsetY);
                         view.EditBox.color = new Color(0.25f, 0.85f, 0.55f, 0.42f);
@@ -824,15 +894,29 @@ namespace BetterAdofai.Modules.Display
             {
                 RectTransformUtility.ScreenPointToLocalPointInRectangle(OverlayRoot, screenPos, null, out Vector2 currentLocalMouse);
                 Vector2 delta = currentLocalMouse - _dragStartLocalMouse;
-                Vector2 newOffset = _dragStartOffset + delta;
 
-                _draggingView.Item.OffsetX = Mathf.Round(newOffset.x);
-                _draggingView.Item.OffsetY = Mathf.Round(newOffset.y);
-                _draggingView.Rect.anchoredPosition = new Vector2(_draggingView.Item.OffsetX, _draggingView.Item.OffsetY);
-
-                if (_editStatusText != null)
+                if (_isResizing)
                 {
-                    _editStatusText.text = $"이동 중: {_draggingView.Item.Name}  (X: {_draggingView.Item.OffsetX}, Y: {_draggingView.Item.OffsetY})";
+                    // 오른쪽(+X) 또는 아래(-Y)로 당기면 커지고, 반대 방향이면 작아짐
+                    int nextSize = _dragStartFontSize + Mathf.RoundToInt((delta.x - delta.y) * 0.25f);
+                    ApplyItemFontSize(_draggingView, nextSize);
+
+                    if (_editStatusText != null)
+                    {
+                        _editStatusText.text = Loc.F("display.edit_resizing", _draggingView.Item.Name, _draggingView.Item.FontSize);
+                    }
+                }
+                else
+                {
+                    Vector2 newOffset = _dragStartOffset + delta;
+                    _draggingView.Item.OffsetX = Mathf.Round(newOffset.x);
+                    _draggingView.Item.OffsetY = Mathf.Round(newOffset.y);
+                    _draggingView.Rect.anchoredPosition = new Vector2(_draggingView.Item.OffsetX, _draggingView.Item.OffsetY);
+
+                    if (_editStatusText != null)
+                    {
+                        _editStatusText.text = Loc.F("display.edit_moving", _draggingView.Item.Name, _draggingView.Item.OffsetX, _draggingView.Item.OffsetY);
+                    }
                 }
             }
 
@@ -843,11 +927,33 @@ namespace BetterAdofai.Modules.Display
                     _draggingView.EditBox.color = new Color(0.25f, 0.6f, 1f, 0.25f);
                 }
 
+                if (_draggingView.ResizeHandle != null)
+                {
+                    _draggingView.ResizeHandle.color = new Color(0.49f, 0.55f, 1f, 0.9f);
+                }
+
                 _draggingView = null;
+                _isResizing = false;
                 if (_editStatusText != null)
                 {
-                    _editStatusText.text = "위치 편집 모드 — 항목을 드래그해 이동 (ESC: 저장 후 닫기)";
+                    _editStatusText.text = Loc.T("display.edit_hint");
                 }
+            }
+        }
+
+        private static void ApplyItemFontSize(DisplayView view, int size)
+        {
+            int clamped = Mathf.Clamp(size, 10, 128);
+            if (view.Item.FontSize == clamped && view.Text.fontSize == clamped)
+            {
+                return;
+            }
+
+            view.Item.FontSize = clamped;
+            view.Text.fontSize = clamped;
+            if (view.EditBox != null)
+            {
+                view.EditBox.rectTransform.sizeDelta = GetViewHitSize(view);
             }
         }
 
