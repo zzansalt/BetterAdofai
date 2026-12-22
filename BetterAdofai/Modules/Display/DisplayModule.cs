@@ -205,10 +205,12 @@ namespace BetterAdofai.Modules.Display
             if (GUILayout.Button(Loc.T("display.preset.xacc"), theme.Button)) AddItem(DisplaySettings.CreateXAccuracyPreset());
             if (GUILayout.Button(Loc.T("display.preset.time"), theme.Button)) AddItem(DisplaySettings.CreateTimePreset());
             if (GUILayout.Button(Loc.T("display.preset.best"), theme.Button)) AddItem(DisplaySettings.CreateBestPreset());
+            if (GUILayout.Button(Loc.T("display.preset.attempt"), theme.Button)) AddItem(DisplaySettings.CreateAttemptPreset());
             GUILayout.FlexibleSpace();
             GUILayout.EndHorizontal();
 
             GUILayout.BeginHorizontal();
+            if (GUILayout.Button(Loc.T("display.preset.full_attempt"), theme.Button)) AddItem(DisplaySettings.CreateFullAttemptPreset());
             if (GUILayout.Button(Loc.T("display.preset.bpm"), theme.Button)) AddItem(DisplaySettings.CreateBpmPreset());
             if (GUILayout.Button(Loc.T("display.preset.kps"), theme.Button)) AddItem(DisplaySettings.CreateKpsPreset());
             if (GUILayout.Button(Loc.T("display.preset.fps"), theme.Button)) AddItem(DisplaySettings.CreateFpsPreset());

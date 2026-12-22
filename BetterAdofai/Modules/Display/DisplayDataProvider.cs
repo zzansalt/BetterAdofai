@@ -1,6 +1,5 @@
 using System;
 using System.Collections.Generic;
-using System.Security.Cryptography;
 using System.Text;
 using UnityEngine;
 
@@ -14,10 +13,14 @@ namespace BetterAdofai.Modules.Display
         private readonly Queue<float> _keyPressTimes = new Queue<float>(64);
         private readonly Dictionary<string, float> _sessionBestByLevel =
             new Dictionary<string, float>(StringComparer.Ordinal);
+        private readonly Dictionary<string, int> _sessionAttemptsByLevel =
+            new Dictionary<string, int>(StringComparer.Ordinal);
 
         private float _smoothedDeltaTime = 1f / 60f;
         private string _lastLevelKey;
         private float _savedBestProgress;
+        private int _lastObservedFullAttempt;
+        private bool _hadStartedRun;
 
         public bool IsInGame
         {
@@ -60,6 +63,8 @@ namespace BetterAdofai.Modules.Display
         public int RemainingTiles { get; private set; }
         public float ProgressPercent { get; private set; }
         public float BestProgressPercent { get; private set; }
+        public int Attempt { get; private set; }
+        public int FullAttempt { get; private set; }
 
         public double SongBpm { get; private set; }
         public double CurrentBpm { get; private set; }
@@ -143,7 +148,7 @@ namespace BetterAdofai.Modules.Display
                     ProgressPercent = TotalTiles > 0 ? Mathf.Clamp((float)CurrentTile / TotalTiles * 100f, 0f, 100f) : 0f;
                 }
 
-                UpdateBestProgress();
+                UpdateLevelStats(conductor);
 
                 scrFloor floor = null;
                 try
@@ -185,6 +190,9 @@ namespace BetterAdofai.Modules.Display
                 RemainingTiles = 0;
                 ProgressPercent = 0f;
                 BestProgressPercent = 0f;
+                Attempt = 0;
+                FullAttempt = 0;
+                _hadStartedRun = false;
                 CurrentBpm = SongBpm * SpeedMultiplier;
                 TileBpm = CurrentBpm;
                 AccuracyPercent = 0f;
@@ -250,14 +258,49 @@ namespace BetterAdofai.Modules.Display
             Kps = _keyPressTimes.Count;
         }
 
-        private void UpdateBestProgress()
+        private void UpdateLevelStats(scrConductor conductor)
         {
             string levelKey = GetLevelKey();
+            int persistedFull = LoadSavedAttempts();
+
             if (!string.Equals(levelKey, _lastLevelKey, StringComparison.Ordinal))
             {
                 _lastLevelKey = levelKey;
                 _savedBestProgress = LoadSavedBestProgress();
+                _lastObservedFullAttempt = persistedFull;
+                _hadStartedRun = false;
+
+                if (!_sessionAttemptsByLevel.ContainsKey(levelKey))
+                {
+                    _sessionAttemptsByLevel[levelKey] = 1;
+                }
             }
+            else if (persistedFull > _lastObservedFullAttempt)
+            {
+                _sessionAttemptsByLevel.TryGetValue(levelKey, out int cur);
+                _sessionAttemptsByLevel[levelKey] = Math.Max(1, cur) + (persistedFull - _lastObservedFullAttempt);
+                _lastObservedFullAttempt = persistedFull;
+                _hadStartedRun = false;
+            }
+            else
+            {
+                // 에디터 플레이테스트 등 Persistence가 증가하지 않는 재시작 감지
+                bool isRunning = CurrentTile > 0 || (conductor != null && conductor.hasSongStarted);
+                if (isRunning)
+                {
+                    _hadStartedRun = true;
+                }
+                else if (_hadStartedRun && CurrentTile == 0)
+                {
+                    _hadStartedRun = false;
+                    _sessionAttemptsByLevel.TryGetValue(levelKey, out int cur);
+                    _sessionAttemptsByLevel[levelKey] = Math.Max(1, cur) + 1;
+                }
+            }
+
+            _sessionAttemptsByLevel.TryGetValue(levelKey, out int sessionAttempts);
+            Attempt = Math.Max(1, sessionAttempts);
+            FullAttempt = Math.Max(persistedFull, Attempt);
 
             _sessionBestByLevel.TryGetValue(levelKey, out float sessionBest);
             float best = Mathf.Max(_savedBestProgress, Mathf.Max(sessionBest, ProgressPercent));
@@ -269,12 +312,33 @@ namespace BetterAdofai.Modules.Display
             BestProgressPercent = Mathf.Clamp(best, 0f, 100f);
         }
 
+        private static string GetCustomLevelHash()
+        {
+            var game = scnGame.instance;
+            if (game != null && game.levelData != null)
+            {
+                string hash = game.levelData.Hash;
+                if (!string.IsNullOrEmpty(hash))
+                {
+                    return hash;
+                }
+            }
+
+            return null;
+        }
+
         private static string GetLevelKey()
         {
+            string customHash = GetCustomLevelHash();
+            if (!string.IsNullOrEmpty(customHash))
+            {
+                return "custom:" + customHash;
+            }
+
             var game = scnGame.instance;
             if (game != null && !string.IsNullOrEmpty(game.levelPath))
             {
-                return "custom:" + game.levelPath;
+                return "custompath:" + game.levelPath;
             }
 
             return "world:" + (scrController.currentWorldString ?? scrController.currentWorld.ToString());
@@ -284,10 +348,10 @@ namespace BetterAdofai.Modules.Display
         {
             try
             {
-                var game = scnGame.instance;
-                if (game != null && !string.IsNullOrEmpty(game.levelPath))
+                string customHash = GetCustomLevelHash();
+                if (!string.IsNullOrEmpty(customHash))
                 {
-                    float customPct = Persistence.GetCustomWorldCompletion(ComputeMd5Hex(game.levelPath));
+                    float customPct = Persistence.GetCustomWorldCompletion(customHash);
                     return NormalizePercent(customPct);
                 }
 
@@ -305,18 +369,27 @@ namespace BetterAdofai.Modules.Display
             return 0f;
         }
 
-        private static string ComputeMd5Hex(string input)
+        private static int LoadSavedAttempts()
         {
-            using (var md5 = MD5.Create())
+            try
             {
-                byte[] hash = md5.ComputeHash(Encoding.UTF8.GetBytes(input));
-                var sb = new StringBuilder(hash.Length * 2);
-                for (int i = 0; i < hash.Length; i++)
+                string customHash = GetCustomLevelHash();
+                if (!string.IsNullOrEmpty(customHash))
                 {
-                    sb.Append(hash[i].ToString("x2"));
+                    return Math.Max(0, Persistence.GetCustomWorldAttempts(customHash));
                 }
-                return sb.ToString();
+
+                if (scrController.currentWorld >= 0)
+                {
+                    return Math.Max(0, Persistence.GetWorldAttempts(scrController.currentWorld));
+                }
             }
+            catch
+            {
+                // Ignore if persistence is unavailable on current scene.
+            }
+
+            return 0;
         }
 
         private static float NormalizePercent(float raw)
@@ -402,6 +475,15 @@ namespace BetterAdofai.Modules.Display
                 case "best":
                 case "best_progress":
                     value = BestProgressPercent.ToString("0.0");
+                    return true;
+                case "attempt":
+                case "attempts":
+                    value = Attempt.ToString();
+                    return true;
+                case "full_attempt":
+                case "full_attempts":
+                case "total_attempts":
+                    value = FullAttempt.ToString();
                     return true;
                 case "bpm":
                     value = FormatBpm(SongBpm);

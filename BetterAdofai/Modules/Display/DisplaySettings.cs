@@ -209,6 +209,38 @@ namespace BetterAdofai.Modules.Display
             };
         }
 
+        public static DisplayItem CreateAttemptPreset()
+        {
+            return new DisplayItem
+            {
+                Enabled = true,
+                Name = "시도 횟수",
+                Template = "시도 {attempt} / 전체 {full_attempt}",
+                Anchor = TextAnchor.UpperRight,
+                OffsetX = -24f,
+                OffsetY = -132f,
+                FontSize = 24,
+                ColorHex = "#FFFFFF",
+                Outline = true
+            };
+        }
+
+        public static DisplayItem CreateFullAttemptPreset()
+        {
+            return new DisplayItem
+            {
+                Enabled = true,
+                Name = "전체 시도 횟수",
+                Template = "전체 시도 {full_attempt}",
+                Anchor = TextAnchor.UpperRight,
+                OffsetX = -24f,
+                OffsetY = -168f,
+                FontSize = 24,
+                ColorHex = "#FFFFFF",
+                Outline = true
+            };
+        }
+
         public static DisplayItem CreateCustomPreset()
         {
             return new DisplayItem
