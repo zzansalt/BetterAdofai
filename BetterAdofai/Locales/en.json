@@ -60,6 +60,8 @@
     "display.ph.acc": "Accuracy: {acc}, {xacc} (X-Accuracy)",
     "display.ph.bpm": "BPM/Speed: {bpm} (Song), {cbpm} (Cur), {tbpm} ({tilebpm}, Tile), {speed}",
     "display.ph.perf": "Perf/Input: {kps}, {fps}",
+    "display.items_header": "Added Items ({0})",
+    "display.items_empty": "No items added yet. Pick a preset above.",
     "display.item.edit": "Edit ∨",
     "display.item.name": "Name",
     "display.item.template": "Text",

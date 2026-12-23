@@ -2,14 +2,27 @@ using System;
 using System.Collections.Generic;
 using BetterAdofai.Core;
 using BetterAdofai.UI;
+using HarmonyLib;
 using TMPro;
 using UnityEngine;
 using UnityEngine.UI;
+using UnityModManagerNet;
 
 namespace BetterAdofai.Modules.Display
 {
+    [ModulePatch(typeof(DisplayModule))]
+    [HarmonyPatch(typeof(scrController), "ProcessKeyInputs")]
+    internal static class DisplayEditInputBlockPatch
+    {
+        private static bool Prefix()
+        {
+            return !DisplayModule.IsEditingOverlay;
+        }
+    }
+
     public sealed class DisplayModule : ModModule<DisplaySettings>
     {
+        public static bool IsEditingOverlay { get; private set; }
         public override string DisplayName => "Display";
         public override string Description => Loc.T("display.desc");
         public override ModuleCategory Category => ModuleCategory.Visual;
@@ -53,6 +66,7 @@ namespace BetterAdofai.Modules.Display
         private bool _viewsDirty = true;
         private bool _showPlaceholders;
         private bool _isEditingPositions;
+        private bool _wasUmmOpenBeforeEdit;
 
         private GameObject _editOverlayObject;
         private RectTransform _editSaveButtonRect;
@@ -153,7 +167,7 @@ namespace BetterAdofai.Modules.Display
             GUILayout.BeginHorizontal();
             if (GUILayout.Button(
                 _isEditingPositions ? Loc.T("display.edit_pos_close") : Loc.T("display.edit_pos_open"),
-                _isEditingPositions ? theme.SegOn : theme.Button))
+                _isEditingPositions ? theme.ButtonOn : theme.Button))
             {
                 if (_isEditingPositions)
                 {
@@ -167,7 +181,7 @@ namespace BetterAdofai.Modules.Display
 
             if (GUILayout.Button(
                 _showPlaceholders ? Loc.T("display.placeholders_hide") : Loc.T("display.placeholders_show"),
-                _showPlaceholders ? theme.SegOn : theme.Button))
+                _showPlaceholders ? theme.ButtonOn : theme.Button))
             {
                 _showPlaceholders = !_showPlaceholders;
             }
@@ -220,17 +234,26 @@ namespace BetterAdofai.Modules.Display
             GUILayout.EndHorizontal();
             GUILayout.EndVertical();
 
-            // 등록된 항목 목록
+            // 상단 설정/프리셋 영역과 하단 추가된 항목 목록을 시각적으로 분리
+            GUILayout.Box(GUIContent.none, theme.Divider, GUILayout.ExpandWidth(true));
+            GUILayout.Label(Loc.F("display.items_header", Settings.Items.Count), theme.SectionLabel);
+
             int removeIndex = -1;
             int moveFrom = -1;
             int moveTo = -1;
+
+            GUILayout.BeginVertical(theme.ListContainer);
+            if (Settings.Items.Count == 0)
+            {
+                GUILayout.Label(Loc.T("display.items_empty"), theme.RowDesc);
+            }
 
             for (int i = 0; i < Settings.Items.Count; i++)
             {
                 var item = Settings.Items[i];
                 bool expanded = _expandedIndices.Contains(i);
 
-                GUILayout.BeginVertical(theme.Section);
+                GUILayout.BeginVertical(theme.ItemCard);
                 ui.BeginRow(item.Name ?? string.Empty, item.Template);
 
                 bool enabled = ui.Pill(item.Enabled);
@@ -246,13 +269,13 @@ namespace BetterAdofai.Modules.Display
                 }
 
                 GUI.enabled = i > 0;
-                if (GUILayout.Button("↑", theme.Button, GUILayout.Width(30f)))
+                if (GUILayout.Button("↑", theme.Button, GUILayout.MinWidth(32f)))
                 {
                     moveFrom = i;
                     moveTo = i - 1;
                 }
                 GUI.enabled = i < Settings.Items.Count - 1;
-                if (GUILayout.Button("↓", theme.Button, GUILayout.Width(30f)))
+                if (GUILayout.Button("↓", theme.Button, GUILayout.MinWidth(32f)))
                 {
                     moveFrom = i;
                     moveTo = i + 1;
@@ -275,6 +298,7 @@ namespace BetterAdofai.Modules.Display
 
                 GUILayout.EndVertical();
             }
+            GUILayout.EndVertical();
 
             if (removeIndex >= 0)
             {
@@ -314,7 +338,7 @@ namespace BetterAdofai.Modules.Display
 
             GUILayout.BeginHorizontal();
             GUILayout.Label(Loc.T("display.item.anchor"), theme.RowName, GUILayout.Width(84f));
-            if (GUILayout.Button(GetAnchorLabel(item.Anchor), theme.Button, GUILayout.Width(130f)))
+            if (GUILayout.Button(GetAnchorLabel(item.Anchor), theme.Button, GUILayout.MinWidth(110f)))
             {
                 int idx = Array.IndexOf(AnchorChoices, item.Anchor);
                 item.Anchor = AnchorChoices[(idx + 1) % AnchorChoices.Length];
@@ -498,14 +522,23 @@ namespace BetterAdofai.Modules.Display
             }
 
             _isEditingPositions = true;
+            IsEditingOverlay = true;
             _draggingView = null;
             _isResizing = false;
             OverlayRoot.gameObject.SetActive(true);
+            SetOverlayRaycastBlocking(true);
             CreateEditOverlayUI();
 
             for (int i = 0; i < _views.Count; i++)
             {
                 AttachEditBox(_views[i]);
+            }
+
+            // 편집 중 UMM 창이 클릭을 가로채지 않도록 숨기고 종료 시 복원합니다.
+            _wasUmmOpenBeforeEdit = UnityModManager.UI.Instance != null && UnityModManager.UI.Instance.Opened;
+            if (_wasUmmOpenBeforeEdit)
+            {
+                UnityModManager.UI.Instance.ToggleWindow(false);
             }
         }
 
@@ -534,6 +567,8 @@ namespace BetterAdofai.Modules.Display
             _draggingView = null;
             _isResizing = false;
             _isEditingPositions = false;
+            IsEditingOverlay = false;
+            SetOverlayRaycastBlocking(false);
 
             for (int i = 0; i < _views.Count; i++)
             {
@@ -555,6 +590,26 @@ namespace BetterAdofai.Modules.Display
             }
 
             _viewsDirty = true;
+
+            if (_wasUmmOpenBeforeEdit && UnityModManager.UI.Instance != null && !UnityModManager.UI.Instance.Opened)
+            {
+                _wasUmmOpenBeforeEdit = false;
+                UnityModManager.UI.Instance.ToggleWindow(true);
+            }
+        }
+
+        private void SetOverlayRaycastBlocking(bool enabled)
+        {
+            if (OverlayRoot == null)
+            {
+                return;
+            }
+
+            var raycaster = OverlayRoot.GetComponentInParent<GraphicRaycaster>();
+            if (raycaster != null)
+            {
+                raycaster.enabled = enabled;
+            }
         }
 
         private void CreateEditOverlayUI()
@@ -577,8 +632,9 @@ namespace BetterAdofai.Modules.Display
             bgRect.offsetMax = Vector2.zero;
 
             var bgImage = _editOverlayObject.GetComponent<Image>();
-            bgImage.color = new Color(0f, 0f, 0f, 0.35f);
-            bgImage.raycastTarget = false;
+            bgImage.color = new Color(0f, 0f, 0f, 0.42f);
+            // 전체 화면 레이캐스트를 가로채 아래 게임 UI(버튼·메뉴)가 눌리지 않게 차단합니다.
+            bgImage.raycastTarget = true;
 
             var bar = new GameObject("Toolbar", typeof(RectTransform), typeof(Image));
             bar.transform.SetParent(_editOverlayObject.transform, false);
@@ -587,11 +643,11 @@ namespace BetterAdofai.Modules.Display
             barRect.anchorMax = new Vector2(0.5f, 1f);
             barRect.pivot = new Vector2(0.5f, 1f);
             barRect.anchoredPosition = new Vector2(0f, -20f);
-            barRect.sizeDelta = new Vector2(880f, 56f);
+            barRect.sizeDelta = new Vector2(940f, 56f);
 
             var barImage = bar.GetComponent<Image>();
-            barImage.color = new Color(0.08f, 0.08f, 0.1f, 0.9f);
-            barImage.raycastTarget = false;
+            barImage.color = new Color(0.08f, 0.08f, 0.1f, 0.92f);
+            barImage.raycastTarget = true;
 
             var labelObj = new GameObject("StatusLabel", typeof(RectTransform), typeof(TextMeshProUGUI));
             labelObj.transform.SetParent(bar.transform, false);
@@ -599,7 +655,7 @@ namespace BetterAdofai.Modules.Display
             labelRect.anchorMin = new Vector2(0f, 0f);
             labelRect.anchorMax = new Vector2(1f, 1f);
             labelRect.offsetMin = new Vector2(18f, 0f);
-            labelRect.offsetMax = new Vector2(-248f, 0f);
+            labelRect.offsetMax = new Vector2(-252f, 0f);
 
             _editStatusText = labelObj.GetComponent<TextMeshProUGUI>();
             _editStatusText.font = uiFont;
@@ -610,13 +666,13 @@ namespace BetterAdofai.Modules.Display
             _editStatusText.raycastTarget = false;
             _editStatusText.text = Loc.T("display.edit_hint");
 
-            _editSaveButtonRect = CreateToolbarButton(bar.transform, Loc.T("display.edit_save"), new Vector2(-128f, 0f),
+            _editSaveButtonRect = CreateToolbarButton(bar.transform, Loc.T("display.edit_save"), new Vector2(-114f, 0f), 128f,
                 new Color(0.18f, 0.56f, 0.34f, 1f), uiFont);
-            _editCancelButtonRect = CreateToolbarButton(bar.transform, Loc.T("display.edit_cancel"), new Vector2(-16f, 0f),
+            _editCancelButtonRect = CreateToolbarButton(bar.transform, Loc.T("display.edit_cancel"), new Vector2(-16f, 0f), 88f,
                 new Color(0.58f, 0.2f, 0.2f, 1f), uiFont);
         }
 
-        private static RectTransform CreateToolbarButton(Transform parent, string label, Vector2 anchoredPos, Color bgColor, TMP_FontAsset font)
+        private static RectTransform CreateToolbarButton(Transform parent, string label, Vector2 anchoredPos, float width, Color bgColor, TMP_FontAsset font)
         {
             var btnObj = new GameObject($"Btn_{label}", typeof(RectTransform), typeof(Image));
             btnObj.transform.SetParent(parent, false);
@@ -625,7 +681,7 @@ namespace BetterAdofai.Modules.Display
             rect.anchorMax = new Vector2(1f, 0.5f);
             rect.pivot = new Vector2(1f, 0.5f);
             rect.anchoredPosition = anchoredPos;
-            rect.sizeDelta = new Vector2(104f, 36f);
+            rect.sizeDelta = new Vector2(width, 36f);
 
             var img = btnObj.GetComponent<Image>();
             img.color = bgColor;

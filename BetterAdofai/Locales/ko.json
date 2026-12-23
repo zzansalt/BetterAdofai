@@ -60,6 +60,8 @@
     "display.ph.acc": "정확도: {acc} (일반), {xacc} (절대 정확도)",
     "display.ph.bpm": "BPM/속도: {bpm} (곡), {cbpm} (현재), {tbpm} ({tilebpm}, 체감), {speed}",
     "display.ph.perf": "성능/입력: {kps}, {fps}",
+    "display.items_header": "추가된 항목 ({0})",
+    "display.items_empty": "추가된 항목이 없어요. 위에서 프리셋을 추가해 보세요.",
     "display.item.edit": "편집 ∨",
     "display.item.name": "이름",
     "display.item.template": "텍스트",

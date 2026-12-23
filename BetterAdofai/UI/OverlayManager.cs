@@ -68,13 +68,17 @@ namespace BetterAdofai.UI
 
             var canvas = _canvasObject.AddComponent<Canvas>();
             canvas.renderMode = RenderMode.ScreenSpaceOverlay;
-            canvas.sortingOrder = 1000;
+            canvas.sortingOrder = 30000;
 
             var scaler = _canvasObject.AddComponent<CanvasScaler>();
             scaler.uiScaleMode = CanvasScaler.ScaleMode.ScaleWithScreenSize;
             scaler.referenceResolution = new Vector2(1920f, 1080f);
             scaler.screenMatchMode = CanvasScaler.ScreenMatchMode.MatchWidthOrHeight;
             scaler.matchWidthOrHeight = 0.5f;
+
+            // 평소에는 클릭을 통과시키고, 위치 편집 모드 등 모달 오버레이에서만 활성화합니다.
+            var raycaster = _canvasObject.AddComponent<GraphicRaycaster>();
+            raycaster.enabled = false;
 
             _canvasRect = _canvasObject.GetComponent<RectTransform>();
         }
