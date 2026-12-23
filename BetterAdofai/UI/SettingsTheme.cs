@@ -15,7 +15,6 @@ namespace BetterAdofai.UI
         private GUIStyle _previewRowOn;
         private GUIStyle _previewRowOff;
 
-        public GUIStyle Title { get; private set; }
         public GUIStyle Section { get; private set; }
         public GUIStyle ItemCard { get; private set; }
         public GUIStyle ListContainer { get; private set; }
@@ -43,7 +42,7 @@ namespace BetterAdofai.UI
             string normalizedFont = FontManager.NormalizeFontId(fontId);
             int clampedSize = Mathf.Clamp(fontSize, 11, 22);
             string key = normalizedAccent + "|" + normalizedFont + "|" + clampedSize;
-            if (Title != null && _cacheKey == key)
+            if (Section != null && _cacheKey == key)
             {
                 return;
             }
@@ -64,14 +63,6 @@ namespace BetterAdofai.UI
             Color textPrimary = new Color(0.92f, 0.93f, 0.95f, 1f);
             Color textMuted = new Color(0.62f, 0.64f, 0.68f, 1f);
             Color textOff = new Color(0.70f, 0.72f, 0.76f, 1f);
-
-            Title = new GUIStyle(GUI.skin.label)
-            {
-                fontSize = clampedSize + 4,
-                fontStyle = FontStyle.Normal,
-                alignment = TextAnchor.MiddleLeft
-            };
-            Title.normal.textColor = accent;
 
             Section = MakeBoxStyle(panelBg, 8, 12, 10);
             ItemCard = MakeBoxStyle(itemCardBg, 7, 12, 8);
@@ -121,23 +112,23 @@ namespace BetterAdofai.UI
 
             int btnSize = Mathf.Max(11, clampedSize - 1);
             // 고정 폭(fixedWidth)을 두지 않고 패딩으로 여백을 주어 언어나 폰트 크기가 바뀌어도 글자가 잘리지 않게 합니다.
-            TabOn = MakeButtonStyle(accent, onAccentText, 8, 0, btnSize, 18, 6);
-            TabOff = MakeButtonStyle(controlBg, textPrimary, 8, 0, btnSize, 18, 6);
+            TabOn = MakeButtonStyle(accent, onAccentText, 8, btnSize, 18, 6);
+            TabOff = MakeButtonStyle(controlBg, textPrimary, 8, btnSize, 18, 6);
 
-            PillOn = MakeButtonStyle(accent, onAccentText, 12, 0, btnSize, 16, 6);
-            PillOff = MakeButtonStyle(controlBg, textOff, 12, 0, btnSize, 16, 6);
+            PillOn = MakeButtonStyle(accent, onAccentText, 12, btnSize, 16, 6);
+            PillOff = MakeButtonStyle(controlBg, textOff, 12, btnSize, 16, 6);
 
-            SegOn = MakeButtonStyle(accent, onAccentText, 10, 0, btnSize, 14, 6);
-            SegOff = MakeButtonStyle(controlBg, textOff, 10, 0, btnSize, 14, 6);
+            SegOn = MakeButtonStyle(accent, onAccentText, 10, btnSize, 14, 6);
+            SegOff = MakeButtonStyle(controlBg, textOff, 10, btnSize, 14, 6);
 
-            Button = MakeButtonStyle(controlBg, textPrimary, 8, 0, btnSize, 14, 6);
-            ButtonOn = MakeButtonStyle(accent, onAccentText, 8, 0, btnSize, 14, 6);
+            Button = MakeButtonStyle(controlBg, textPrimary, 8, btnSize, 14, 6);
+            ButtonOn = MakeButtonStyle(accent, onAccentText, 8, btnSize, 14, 6);
 
             int listFontSize = clampedSize + 1;
-            ListOn = MakeButtonStyle(accent, onAccentText, 6, 0, listFontSize, 12, 7);
+            ListOn = MakeButtonStyle(accent, onAccentText, 6, listFontSize, 12, 7);
             ListOn.alignment = TextAnchor.MiddleCenter;
 
-            ListOff = MakeButtonStyle(listRowBg, textPrimary, 6, 0, listFontSize, 12, 7);
+            ListOff = MakeButtonStyle(listRowBg, textPrimary, 6, listFontSize, 12, 7);
             ListOff.alignment = TextAnchor.MiddleCenter;
 
             InputField = new GUIStyle(GUI.skin.textField)
@@ -149,20 +140,20 @@ namespace BetterAdofai.UI
                 padding = new RectOffset(10, 10, 6, 6),
                 margin = new RectOffset(0, 4, 2, 2)
             };
-            Texture2D inputBg = MakeBorderedRoundedTexture(
+            Texture2D inputBg = MakeRoundedTexture(
                 new Color(0.065f, 0.070f, 0.085f, 1f),
+                6,
                 new Color(1f, 1f, 1f, 0.24f),
-                6,
                 1.2f);
-            Texture2D inputHoverBg = MakeBorderedRoundedTexture(
+            Texture2D inputHoverBg = MakeRoundedTexture(
                 new Color(0.080f, 0.086f, 0.105f, 1f),
+                6,
                 new Color(1f, 1f, 1f, 0.38f),
-                6,
                 1.2f);
-            Texture2D inputFocusBg = MakeBorderedRoundedTexture(
+            Texture2D inputFocusBg = MakeRoundedTexture(
                 new Color(0.075f, 0.085f, 0.115f, 1f),
-                new Color(accent.r, accent.g, accent.b, 0.90f),
                 6,
+                new Color(accent.r, accent.g, accent.b, 0.90f),
                 1.5f);
             InputField.normal.background = inputBg;
             InputField.hover.background = inputHoverBg;
@@ -187,7 +178,7 @@ namespace BetterAdofai.UI
             {
                 GUIStyle[] allStyles =
                 {
-                    Title, SectionLabel, RowName, RowDesc, Value,
+                    SectionLabel, RowName, RowDesc, Value,
                     TabOn, TabOff, PillOn, PillOff, SegOn, SegOff,
                     Button, ButtonOn, ListOn, ListOff, InputPlaceholder
                 };
@@ -230,7 +221,7 @@ namespace BetterAdofai.UI
             return s;
         }
 
-        private GUIStyle MakeButtonStyle(Color bg, Color fg, int radius, int fixedWidth, int fontSize, int padX, int padY)
+        private GUIStyle MakeButtonStyle(Color bg, Color fg, int radius, int fontSize, int padX, int padY)
         {
             var hoverBg = new Color(
                 Mathf.Min(1f, bg.r + 0.06f),
@@ -251,7 +242,6 @@ namespace BetterAdofai.UI
             s.fontSize = fontSize;
             s.padding = new RectOffset(padX, padX, padY, padY);
             s.margin = new RectOffset(2, 2, 2, 2);
-            s.fixedWidth = fixedWidth;
             return s;
         }
 
@@ -269,51 +259,10 @@ namespace BetterAdofai.UI
             return tex;
         }
 
-        private Texture2D MakeBorderedRoundedTexture(Color fill, Color border, int radius, float borderWidth)
+        private Texture2D MakeRoundedTexture(Color fill, int radius, Color border = default(Color), float borderWidth = 0f)
         {
-            int size = radius * 2 + 8;
-            var tex = new Texture2D(size, size, TextureFormat.RGBA32, false)
-            {
-                wrapMode = TextureWrapMode.Clamp,
-                filterMode = FilterMode.Bilinear,
-                hideFlags = HideFlags.HideAndDontSave
-            };
-
-            var pixels = new Color32[size * size];
-            float half = (size - 1) * 0.5f;
-            float innerHalf = half - radius;
-
-            for (int y = 0; y < size; y++)
-            {
-                for (int x = 0; x < size; x++)
-                {
-                    float dx = Mathf.Max(Mathf.Abs(x - half) - innerHalf, 0f);
-                    float dy = Mathf.Max(Mathf.Abs(y - half) - innerHalf, 0f);
-                    float dist = Mathf.Sqrt(dx * dx + dy * dy) - radius;
-
-                    float outerCov = Mathf.Clamp01(0.5f - dist);
-                    if (outerCov <= 0f)
-                    {
-                        pixels[y * size + x] = new Color32(0, 0, 0, 0);
-                        continue;
-                    }
-
-                    float borderFactor = Mathf.Clamp01(dist + borderWidth + 0.5f);
-                    Color blended = Color.Lerp(fill, border, borderFactor * border.a);
-                    blended.a = Mathf.Lerp(fill.a, Mathf.Max(fill.a, border.a), borderFactor) * outerCov;
-                    pixels[y * size + x] = blended;
-                }
-            }
-
-            tex.SetPixels32(pixels);
-            tex.Apply(false, true);
-            _textures.Add(tex);
-            return tex;
-        }
-
-        private Texture2D MakeRoundedTexture(Color color, int radius)
-        {
-            int size = radius * 2 + 4;
+            bool hasBorder = borderWidth > 0f;
+            int size = radius * 2 + (hasBorder ? 8 : 4);
             var tex = new Texture2D(size, size, TextureFormat.RGBA32, false)
             {
                 wrapMode = TextureWrapMode.Clamp,
@@ -334,7 +283,23 @@ namespace BetterAdofai.UI
                     float dist = Mathf.Sqrt(dx * dx + dy * dy) - radius;
                     float cov = Mathf.Clamp01(0.5f - dist);
 
-                    pixels[y * size + x] = new Color(color.r, color.g, color.b, color.a * cov);
+                    if (cov <= 0f)
+                    {
+                        pixels[y * size + x] = new Color32(0, 0, 0, 0);
+                        continue;
+                    }
+
+                    if (hasBorder)
+                    {
+                        float borderFactor = Mathf.Clamp01(dist + borderWidth + 0.5f);
+                        Color blended = Color.Lerp(fill, border, borderFactor * border.a);
+                        blended.a = Mathf.Lerp(fill.a, Mathf.Max(fill.a, border.a), borderFactor) * cov;
+                        pixels[y * size + x] = blended;
+                    }
+                    else
+                    {
+                        pixels[y * size + x] = new Color(fill.r, fill.g, fill.b, fill.a * cov);
+                    }
                 }
             }
 
@@ -371,7 +336,7 @@ namespace BetterAdofai.UI
         public void Dispose()
         {
             ReleaseTextures();
-            Title = null;
+            Section = null;
             _cacheKey = null;
         }
     }
