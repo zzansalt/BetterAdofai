@@ -14,6 +14,8 @@ namespace BetterAdofai.UI
         private const string RepoUrl = "https://github.com/zzansalt/BetterAdofai";
         private const string Cafe24FontsUrl = "https://fonts.cafe24.com";
         private static readonly string[] TabKeys = { "tab.general", "tab.modules", "tab.info" };
+        // ADOFAI 불과 얼음 세계관에서 따온 절제된 추천 강조 색 프리셋 (얼음 / 불꽃 / 민트 / 기본)
+        private static readonly string[] AccentPresets = { "#58A6FF", "#F06449", "#4CC38A", "#7C8CFF" };
 
         private readonly SettingsTheme _theme = new SettingsTheme();
         private readonly HashSet<string> _expandedModules = new HashSet<string>();
@@ -31,7 +33,7 @@ namespace BetterAdofai.UI
         {
             _theme.EnsureReady(general.AccentHex, general.FontName, general.FontSize);
 
-            GUILayout.BeginHorizontal();
+            GUILayout.BeginHorizontal(_theme.TabBar);
             for (int i = 0; i < TabKeys.Length; i++)
             {
                 if (GUILayout.Button(Loc.T(TabKeys[i]), _tab == i ? _theme.TabOn : _theme.TabOff))
@@ -41,7 +43,6 @@ namespace BetterAdofai.UI
             }
             GUILayout.FlexibleSpace();
             GUILayout.EndHorizontal();
-            GUILayout.Space(6f);
 
             if (!isModActive)
             {
@@ -109,6 +110,21 @@ namespace BetterAdofai.UI
             return true;
         }
 
+        public bool ColorSwatch(Color color, float size = 20f, bool clickable = false)
+        {
+            Rect rect = GUILayoutUtility.GetRect(size, size, GUILayout.Width(size), GUILayout.Height(size));
+            rect.y += 4f;
+            Color prev = GUI.color;
+            GUI.color = color;
+            if (_theme.SwatchTexture != null)
+            {
+                GUI.DrawTexture(rect, _theme.SwatchTexture, ScaleMode.StretchToFill);
+            }
+            GUI.color = prev;
+
+            return clickable && GUI.Button(rect, GUIContent.none, GUIStyle.none);
+        }
+
         private void DrawGeneralTab(GeneralSettings general)
         {
             // 언어 섹션
@@ -150,7 +166,7 @@ namespace BetterAdofai.UI
             GUILayout.Space(8f);
             int nextSize = Mathf.RoundToInt(GUILayout.HorizontalSlider(curSize, 11f, 22f, GUILayout.Width(180f)));
             GUILayout.EndVertical();
-            GUILayout.Label(nextSize + "px", _theme.Value, GUILayout.Width(44f));
+            GUILayout.Label(nextSize + "px", _theme.Value, GUILayout.Width(48f));
             if (GUILayout.Button(Loc.T("common.default"), _theme.Button))
             {
                 nextSize = 14;
@@ -171,7 +187,21 @@ namespace BetterAdofai.UI
                 _accentEdit = general.AccentHex ?? "#7C8CFF";
             }
 
-            string nextAccent = GUILayout.TextField(_accentEdit, _theme.InputField, GUILayout.Width(100f));
+            for (int i = 0; i < AccentPresets.Length; i++)
+            {
+                string presetHex = AccentPresets[i];
+                if (ColorUtility.TryParseHtmlString(presetHex, out Color presetColor) &&
+                    ColorSwatch(presetColor, 20f, clickable: true))
+                {
+                    _accentEdit = presetHex;
+                    general.AccentHex = presetHex;
+                    OnSettingsChanged?.Invoke();
+                }
+                GUILayout.Space(4f);
+            }
+
+            GUILayout.Space(4f);
+            string nextAccent = GUILayout.TextField(_accentEdit, _theme.InputField, GUILayout.Width(96f));
             if (nextAccent != _accentEdit)
             {
                 _accentEdit = nextAccent;
@@ -194,13 +224,13 @@ namespace BetterAdofai.UI
 
         private void DrawFontPicker(GeneralSettings general, string currentFont)
         {
-            GUILayout.Space(2f);
+            GUILayout.Space(4f);
 
             Rect searchRect = GUILayoutUtility.GetRect(
                 GUIContent.none,
                 _theme.InputField,
                 GUILayout.ExpandWidth(true),
-                GUILayout.Height(30f));
+                GUILayout.Height(32f));
 
             string nextSearch = GUI.TextField(searchRect, _fontSearch ?? string.Empty, _theme.InputField);
             if (nextSearch != _fontSearch)
@@ -299,7 +329,7 @@ namespace BetterAdofai.UI
 
                 if (expanded)
                 {
-                    GUILayout.Space(6f);
+                    GUILayout.Space(8f);
                     GUILayout.BeginVertical(_theme.ListContainer);
                     try
                     {

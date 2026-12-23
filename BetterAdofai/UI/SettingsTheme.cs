@@ -6,7 +6,7 @@ using UnityEngine;
 namespace BetterAdofai.UI
 {
     /// <summary>
-    /// UMM 설정창용 둥근 섹션·탭·토글·리스트 스타일 캐시.
+    /// UMM 설정창용 다크 그래파이트 표면, 1px 헤어라인, 중첩 라운드 스타일 캐시.
     /// </summary>
     public sealed class SettingsTheme : IDisposable
     {
@@ -15,6 +15,7 @@ namespace BetterAdofai.UI
         private GUIStyle _previewRowOn;
         private GUIStyle _previewRowOff;
 
+        public GUIStyle TabBar { get; private set; }
         public GUIStyle Section { get; private set; }
         public GUIStyle ItemCard { get; private set; }
         public GUIStyle ListContainer { get; private set; }
@@ -31,10 +32,12 @@ namespace BetterAdofai.UI
         public GUIStyle SegOff { get; private set; }
         public GUIStyle Button { get; private set; }
         public GUIStyle ButtonOn { get; private set; }
+        public GUIStyle DangerButton { get; private set; }
         public GUIStyle ListOn { get; private set; }
         public GUIStyle ListOff { get; private set; }
         public GUIStyle InputField { get; private set; }
         public GUIStyle InputPlaceholder { get; private set; }
+        public Texture2D SwatchTexture { get; private set; }
 
         public void EnsureReady(string accentHex, string fontId, int fontSize)
         {
@@ -52,29 +55,40 @@ namespace BetterAdofai.UI
 
             Color accent = ParseAccent(normalizedAccent);
             float luminance = 0.299f * accent.r + 0.587f * accent.g + 0.114f * accent.b;
-            Color onAccentText = luminance > 0.6f ? new Color(0.08f, 0.08f, 0.10f, 1f) : Color.white;
+            Color onAccentText = luminance > 0.58f ? new Color(0.08f, 0.085f, 0.10f, 1f) : Color.white;
 
-            Color panelBg = new Color(0.11f, 0.115f, 0.13f, 1f);
-            Color itemCardBg = new Color(0.145f, 0.15f, 0.175f, 1f);
-            Color insetBg = new Color(0.08f, 0.085f, 0.10f, 1f);
-            Color dividerColor = new Color(1f, 1f, 1f, 0.10f);
-            Color controlBg = new Color(0.20f, 0.21f, 0.24f, 1f);
-            Color listRowBg = new Color(0.16f, 0.165f, 0.19f, 1f);
-            Color textPrimary = new Color(0.92f, 0.93f, 0.95f, 1f);
-            Color textMuted = new Color(0.62f, 0.64f, 0.68f, 1f);
-            Color textOff = new Color(0.70f, 0.72f, 0.76f, 1f);
+            // Graphite-ink neutral ramp with subtle 1px hairlines for dark-mode depth.
+            Color insetBg = new Color(0.075f, 0.080f, 0.095f, 1f);
+            Color panelBg = new Color(0.105f, 0.110f, 0.128f, 1f);
+            Color itemCardBg = new Color(0.135f, 0.142f, 0.165f, 1f);
+            Color controlBg = new Color(0.165f, 0.175f, 0.205f, 1f);
+            Color raisedBg = new Color(0.205f, 0.218f, 0.255f, 1f);
+            Color listRowBg = new Color(0.135f, 0.142f, 0.165f, 1f);
 
-            Section = MakeBoxStyle(panelBg, 8, 12, 10);
-            ItemCard = MakeBoxStyle(itemCardBg, 7, 12, 8);
-            ItemCard.margin = new RectOffset(2, 2, 3, 3);
-            ListContainer = MakeBoxStyle(insetBg, 8, 8, 8);
-            ListContainer.margin = new RectOffset(4, 4, 4, 4);
+            Color hairlineSoft = new Color(0.93f, 0.94f, 0.96f, 0.07f);
+            Color hairline = new Color(0.93f, 0.94f, 0.96f, 0.10f);
+            Color hairlineControl = new Color(0.93f, 0.94f, 0.96f, 0.12f);
+            Color accentHairline = new Color(accent.r, accent.g, accent.b, 0.55f);
+
+            Color textPrimary = new Color(0.93f, 0.94f, 0.96f, 1f);
+            Color textSecondary = new Color(0.66f, 0.68f, 0.73f, 1f);
+            Color textMuted = new Color(0.56f, 0.58f, 0.64f, 1f);
+
+            Color dangerBg = new Color(0.19f, 0.11f, 0.125f, 1f);
+            Color dangerBorder = new Color(0.90f, 0.34f, 0.36f, 0.38f);
+            Color dangerText = new Color(0.95f, 0.50f, 0.52f, 1f);
+
+            // Nested radius: Panel 12 -> Inset 8 -> Card/Control 6~8
+            TabBar = MakeBoxStyle(insetBg, hairlineSoft, 10, 4, 4, new RectOffset(4, 4, 0, 8));
+            Section = MakeBoxStyle(panelBg, hairline, 12, 16, 12, new RectOffset(4, 4, 4, 8));
+            ListContainer = MakeBoxStyle(insetBg, hairlineSoft, 8, 8, 8, new RectOffset(0, 0, 4, 4));
+            ItemCard = MakeBoxStyle(itemCardBg, hairline, 6, 12, 8, new RectOffset(0, 0, 4, 4));
 
             Divider = new GUIStyle
             {
-                normal = { background = MakeSolidTexture(dividerColor) },
+                normal = { background = MakeSolidTexture(hairline) },
                 fixedHeight = 1f,
-                margin = new RectOffset(6, 6, 10, 8)
+                margin = new RectOffset(4, 4, 12, 8)
             };
 
             SectionLabel = new GUIStyle(GUI.skin.label)
@@ -82,9 +96,9 @@ namespace BetterAdofai.UI
                 fontSize = Mathf.Max(11, clampedSize - 1),
                 fontStyle = FontStyle.Normal,
                 alignment = TextAnchor.MiddleLeft,
-                padding = new RectOffset(6, 6, 0, 2)
+                padding = new RectOffset(4, 4, 0, 4)
             };
-            SectionLabel.normal.textColor = accent;
+            SectionLabel.normal.textColor = textSecondary;
 
             RowName = new GUIStyle(GUI.skin.label)
             {
@@ -100,7 +114,7 @@ namespace BetterAdofai.UI
                 fontStyle = FontStyle.Normal,
                 wordWrap = true
             };
-            RowDesc.normal.textColor = textMuted;
+            RowDesc.normal.textColor = textSecondary;
 
             Value = new GUIStyle(GUI.skin.label)
             {
@@ -111,24 +125,26 @@ namespace BetterAdofai.UI
             Value.normal.textColor = textPrimary;
 
             int btnSize = Mathf.Max(11, clampedSize - 1);
-            // 고정 폭(fixedWidth)을 두지 않고 패딩으로 여백을 주어 언어나 폰트 크기가 바뀌어도 글자가 잘리지 않게 합니다.
-            TabOn = MakeButtonStyle(accent, onAccentText, 8, btnSize, 18, 6);
-            TabOff = MakeButtonStyle(controlBg, textPrimary, 8, btnSize, 18, 6);
+            // 고정 폭(fixedWidth) 없이 패딩으로 여백을 주어 언어·폰트 크기 변화에도 잘리지 않게 유지합니다.
+            TabOn = MakeButtonStyle(accent, onAccentText, Color.clear, 0f, 8, btnSize, 16, 6);
+            TabOff = MakeButtonStyle(new Color(0.12f, 0.125f, 0.148f, 1f), textSecondary, Color.clear, 0f, 8, btnSize, 16, 6);
 
-            PillOn = MakeButtonStyle(accent, onAccentText, 12, btnSize, 16, 6);
-            PillOff = MakeButtonStyle(controlBg, textOff, 12, btnSize, 16, 6);
+            PillOn = MakeButtonStyle(accent, onAccentText, Color.clear, 0f, 12, btnSize, 16, 6);
+            PillOff = MakeButtonStyle(controlBg, textSecondary, hairlineControl, 1f, 12, btnSize, 16, 6);
 
-            SegOn = MakeButtonStyle(accent, onAccentText, 10, btnSize, 14, 6);
-            SegOff = MakeButtonStyle(controlBg, textOff, 10, btnSize, 14, 6);
+            // 확장/보조 선택 상태는 액센트 채움 대신 표면 단차 + 액센트 헤어라인으로 차분하게 표현합니다.
+            SegOn = MakeButtonStyle(raisedBg, textPrimary, accentHairline, 1.2f, 8, btnSize, 12, 6);
+            SegOff = MakeButtonStyle(controlBg, textSecondary, hairlineControl, 1f, 8, btnSize, 12, 6);
 
-            Button = MakeButtonStyle(controlBg, textPrimary, 8, btnSize, 14, 6);
-            ButtonOn = MakeButtonStyle(accent, onAccentText, 8, btnSize, 14, 6);
+            Button = MakeButtonStyle(controlBg, textPrimary, hairlineControl, 1f, 8, btnSize, 12, 6);
+            ButtonOn = MakeButtonStyle(accent, onAccentText, Color.clear, 0f, 8, btnSize, 14, 6);
+            DangerButton = MakeButtonStyle(dangerBg, dangerText, dangerBorder, 1f, 8, btnSize, 12, 6);
 
             int listFontSize = clampedSize + 1;
-            ListOn = MakeButtonStyle(accent, onAccentText, 6, listFontSize, 12, 7);
+            ListOn = MakeButtonStyle(accent, onAccentText, Color.clear, 0f, 6, listFontSize, 12, 8);
             ListOn.alignment = TextAnchor.MiddleCenter;
 
-            ListOff = MakeButtonStyle(listRowBg, textPrimary, 6, listFontSize, 12, 7);
+            ListOff = MakeButtonStyle(listRowBg, textPrimary, hairlineSoft, 1f, 6, listFontSize, 12, 8);
             ListOff.alignment = TextAnchor.MiddleCenter;
 
             InputField = new GUIStyle(GUI.skin.textField)
@@ -136,25 +152,25 @@ namespace BetterAdofai.UI
                 fontSize = btnSize,
                 fontStyle = FontStyle.Normal,
                 alignment = TextAnchor.MiddleLeft,
-                border = new RectOffset(6, 6, 6, 6),
+                border = new RectOffset(8, 8, 8, 8),
                 padding = new RectOffset(10, 10, 6, 6),
                 margin = new RectOffset(0, 4, 2, 2)
             };
             Texture2D inputBg = MakeRoundedTexture(
-                new Color(0.065f, 0.070f, 0.085f, 1f),
+                new Color(0.060f, 0.065f, 0.080f, 1f),
                 6,
-                new Color(1f, 1f, 1f, 0.24f),
-                1.2f);
+                new Color(0.93f, 0.94f, 0.96f, 0.18f),
+                1.1f);
             Texture2D inputHoverBg = MakeRoundedTexture(
-                new Color(0.080f, 0.086f, 0.105f, 1f),
+                new Color(0.075f, 0.082f, 0.100f, 1f),
                 6,
-                new Color(1f, 1f, 1f, 0.38f),
-                1.2f);
+                new Color(0.93f, 0.94f, 0.96f, 0.30f),
+                1.1f);
             Texture2D inputFocusBg = MakeRoundedTexture(
-                new Color(0.075f, 0.085f, 0.115f, 1f),
+                new Color(0.070f, 0.080f, 0.108f, 1f),
                 6,
-                new Color(accent.r, accent.g, accent.b, 0.90f),
-                1.5f);
+                new Color(accent.r, accent.g, accent.b, 0.85f),
+                1.4f);
             InputField.normal.background = inputBg;
             InputField.hover.background = inputHoverBg;
             InputField.focused.background = inputFocusBg;
@@ -171,7 +187,9 @@ namespace BetterAdofai.UI
                 alignment = TextAnchor.MiddleLeft,
                 padding = new RectOffset(10, 10, 6, 6)
             };
-            InputPlaceholder.normal.textColor = new Color(0.48f, 0.50f, 0.55f, 1f);
+            InputPlaceholder.normal.textColor = textMuted;
+
+            SwatchTexture = MakeRoundedTexture(Color.white, 5, new Color(1f, 1f, 1f, 0.22f), 1f);
 
             Font uiFont = FontManager.GetFont(normalizedFont, clampedSize + 1);
             if (uiFont != null)
@@ -180,7 +198,7 @@ namespace BetterAdofai.UI
                 {
                     SectionLabel, RowName, RowDesc, Value,
                     TabOn, TabOff, PillOn, PillOff, SegOn, SegOff,
-                    Button, ButtonOn, ListOn, ListOff, InputPlaceholder
+                    Button, ButtonOn, DangerButton, ListOn, ListOff, InputPlaceholder
                 };
 
                 for (int i = 0; i < allStyles.Length; i++)
@@ -211,29 +229,31 @@ namespace BetterAdofai.UI
             return target;
         }
 
-        private GUIStyle MakeBoxStyle(Color bg, int radius, int padX, int padY)
+        private GUIStyle MakeBoxStyle(Color bg, Color border, int radius, int padX, int padY, RectOffset margin)
         {
             var s = new GUIStyle(GUI.skin.box);
-            s.normal.background = MakeRoundedTexture(bg, radius);
-            s.border = new RectOffset(radius, radius, radius, radius);
+            s.normal.background = MakeRoundedTexture(bg, radius, border, 1f);
+            s.border = new RectOffset(radius + 2, radius + 2, radius + 2, radius + 2);
             s.padding = new RectOffset(padX, padX, padY, padY);
-            s.margin = new RectOffset(4, 4, 4, 4);
+            s.margin = margin;
             return s;
         }
 
-        private GUIStyle MakeButtonStyle(Color bg, Color fg, int radius, int fontSize, int padX, int padY)
+        private GUIStyle MakeButtonStyle(Color bg, Color fg, Color border, float borderWidth, int radius, int fontSize, int padX, int padY)
         {
-            var hoverBg = new Color(
-                Mathf.Min(1f, bg.r + 0.06f),
-                Mathf.Min(1f, bg.g + 0.06f),
-                Mathf.Min(1f, bg.b + 0.06f),
-                bg.a);
+            var hoverBg = ShiftBrightness(bg, 0.055f);
+            var activeBg = ShiftBrightness(bg, -0.03f);
+            var hoverBorder = borderWidth > 0f
+                ? new Color(border.r, border.g, border.b, Mathf.Min(1f, border.a + 0.08f))
+                : border;
+
+            int slice = borderWidth > 0f ? radius + 2 : radius;
 
             var s = new GUIStyle(GUI.skin.button);
-            s.normal.background = MakeRoundedTexture(bg, radius);
-            s.hover.background = MakeRoundedTexture(hoverBg, radius);
-            s.active.background = s.hover.background;
-            s.border = new RectOffset(radius, radius, radius, radius);
+            s.normal.background = MakeRoundedTexture(bg, radius, border, borderWidth);
+            s.hover.background = MakeRoundedTexture(hoverBg, radius, hoverBorder, borderWidth);
+            s.active.background = MakeRoundedTexture(activeBg, radius, border, borderWidth);
+            s.border = new RectOffset(slice, slice, slice, slice);
             s.normal.textColor = fg;
             s.hover.textColor = fg;
             s.active.textColor = fg;
@@ -243,6 +263,15 @@ namespace BetterAdofai.UI
             s.padding = new RectOffset(padX, padX, padY, padY);
             s.margin = new RectOffset(2, 2, 2, 2);
             return s;
+        }
+
+        private static Color ShiftBrightness(Color c, float delta)
+        {
+            return new Color(
+                Mathf.Clamp01(c.r + delta),
+                Mathf.Clamp01(c.g + delta),
+                Mathf.Clamp01(c.b + delta),
+                c.a);
         }
 
         private Texture2D MakeSolidTexture(Color color)
@@ -261,7 +290,14 @@ namespace BetterAdofai.UI
 
         private Texture2D MakeRoundedTexture(Color fill, int radius, Color border = default(Color), float borderWidth = 0f)
         {
-            bool hasBorder = borderWidth > 0f;
+            Texture2D tex = CreateRoundedTexture(fill, radius, border, borderWidth);
+            _textures.Add(tex);
+            return tex;
+        }
+
+        internal static Texture2D CreateRoundedTexture(Color fill, int radius, Color border = default(Color), float borderWidth = 0f)
+        {
+            bool hasBorder = borderWidth > 0f && border.a > 0f;
             int size = radius * 2 + (hasBorder ? 8 : 4);
             var tex = new Texture2D(size, size, TextureFormat.RGBA32, false)
             {
@@ -305,7 +341,6 @@ namespace BetterAdofai.UI
 
             tex.SetPixels32(pixels);
             tex.Apply(false, true);
-            _textures.Add(tex);
             return tex;
         }
 
@@ -331,6 +366,7 @@ namespace BetterAdofai.UI
             }
 
             _textures.Clear();
+            SwatchTexture = null;
         }
 
         public void Dispose()
