@@ -80,7 +80,7 @@
     "display.ph.time": "Time: {time} (0:00), {time_ms} (0:00.00), {length}, {remain_time}",
     "display.ph.progress": "Progress/Records: {progress}, {best}, {attempt}, {full_attempt}, {tile}, {tiles}, {remain}",
     "display.ph.acc": "Accuracy: {acc}, {xacc} (X-Accuracy)",
-    "display.ph.bpm": "BPM/Speed: {bpm} (Song), {cbpm} (Cur), {tbpm} ({tilebpm}, Tile), {speed}",
+    "display.ph.bpm": "BPM/Speed: {bpm} (Song), {tbpm} ({tilebpm}, Tile), {cbpm} (Cur), {speed}",
     "display.ph.perf": "Perf/Input: {kps}, {fps}",
     "display.ph.decimals": "Decimals: {name..N} (0-5 places, e.g. {progress..2}, {kps..2}, {tbpm..0})",
     "display.items_header": "Added Items ({0})",

@@ -142,8 +142,8 @@ namespace BetterAdofai.Modules.Display
                 }
 
                 double floorSpeed = floor != null ? floor.speed : 1d;
-                CurrentBpm = SongBpm * floorSpeed * SpeedMultiplier;
-                TileBpm = ComputeTileBpm(floor, CurrentBpm);
+                TileBpm = SongBpm * floorSpeed * SpeedMultiplier;
+                CurrentBpm = ComputeCurrentBpm(floor, TileBpm);
 
                 AccuracyPercent = 100f;
                 XAccuracyPercent = 100f;
@@ -170,8 +170,8 @@ namespace BetterAdofai.Modules.Display
                 Attempt = 0;
                 FullAttempt = 0;
                 _hadStartedRun = false;
-                CurrentBpm = SongBpm * SpeedMultiplier;
-                TileBpm = CurrentBpm;
+                TileBpm = SongBpm * SpeedMultiplier;
+                CurrentBpm = TileBpm;
                 AccuracyPercent = 100f;
                 XAccuracyPercent = 100f;
             }
@@ -462,11 +462,11 @@ namespace BetterAdofai.Modules.Display
             return raw <= 1f ? raw * 100f : raw;
         }
 
-        private static double ComputeTileBpm(scrFloor floor, double fallbackCbpm)
+        private static double ComputeCurrentBpm(scrFloor floor, double fallbackTbpm)
         {
             if (floor == null)
             {
-                return fallbackCbpm;
+                return fallbackTbpm;
             }
 
             try
@@ -491,15 +491,15 @@ namespace BetterAdofai.Modules.Display
 
                 if (floor.angleLength > 0.001d)
                 {
-                    return fallbackCbpm * (Math.PI / floor.angleLength);
+                    return fallbackTbpm * (Math.PI / floor.angleLength);
                 }
             }
             catch
             {
-                // Fall back to CBPM if floor timing fields are unavailable.
+                // Fall back to TBPM if floor timing fields are unavailable.
             }
 
-            return fallbackCbpm;
+            return fallbackTbpm;
         }
 
         private bool TryResolveToken(string token, out string value)
