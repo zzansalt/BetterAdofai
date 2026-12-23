@@ -1,6 +1,7 @@
 using System;
 using System.Collections.Generic;
 using BetterAdofai.Core;
+using BetterAdofai.UI;
 using TMPro;
 using UnityEngine;
 using UnityEngine.UI;
@@ -13,12 +14,19 @@ namespace BetterAdofai.Modules.Display
     /// </summary>
     internal sealed class DisplayLayoutEditor
     {
-        private static readonly Color BoxNormalColor = new Color(0.25f, 0.6f, 1f, 0.25f);
-        private static readonly Color BoxDragColor = new Color(0.25f, 0.85f, 0.55f, 0.42f);
-        private static readonly Color BoxResizeColor = new Color(0.25f, 0.85f, 0.55f, 0.32f);
-        private static readonly Color HandleNormalColor = new Color(0.49f, 0.55f, 1f, 0.9f);
-        private static readonly Color HandleActiveColor = new Color(0.25f, 0.9f, 0.55f, 1f);
-        private static readonly Color SnapLineColor = new Color(0.35f, 0.88f, 1f, 0.85f);
+        private static readonly Color ScrimColor = new Color(0.03f, 0.035f, 0.05f, 0.50f);
+        private static readonly Color ToolbarColor = new Color(0.085f, 0.090f, 0.110f, 0.96f);
+        private static readonly Color SaveNormalColor = new Color(0.17f, 0.43f, 0.31f, 1f);
+        private static readonly Color SaveHoverColor = new Color(0.22f, 0.52f, 0.38f, 1f);
+        private static readonly Color CancelNormalColor = new Color(0.16f, 0.17f, 0.205f, 1f);
+        private static readonly Color CancelHoverColor = new Color(0.22f, 0.235f, 0.28f, 1f);
+
+        private static readonly Color BoxNormalColor = new Color(0.35f, 0.65f, 1f, 0.80f);
+        private static readonly Color BoxDragColor = new Color(0.30f, 0.80f, 0.56f, 0.95f);
+        private static readonly Color BoxResizeColor = new Color(0.30f, 0.80f, 0.56f, 0.90f);
+        private static readonly Color HandleNormalColor = new Color(0.35f, 0.65f, 1f, 0.92f);
+        private static readonly Color HandleActiveColor = new Color(0.30f, 0.84f, 0.58f, 1f);
+        private static readonly Color SnapLineColor = new Color(0.35f, 0.82f, 1f, 0.85f);
 
         private struct EditSnapshot
         {
@@ -30,11 +38,17 @@ namespace BetterAdofai.Modules.Display
 
         private bool _wasUmmOpen;
         private GameObject _overlayObject;
+        private Image _saveButtonImage;
+        private Image _cancelButtonImage;
         private RectTransform _saveButtonRect;
         private RectTransform _cancelButtonRect;
         private RectTransform _snapLineV;
         private RectTransform _snapLineH;
         private TextMeshProUGUI _statusText;
+        private Sprite _roundedFillSprite;
+        private Sprite _roundedFrameSprite;
+        private Texture2D _roundedFillTex;
+        private Texture2D _roundedFrameTex;
 
         private DisplayView _draggingView;
         private bool _isResizing;
@@ -126,12 +140,16 @@ namespace BetterAdofai.Modules.Display
             {
                 UnityEngine.Object.Destroy(_overlayObject);
                 _overlayObject = null;
+                _saveButtonImage = null;
+                _cancelButtonImage = null;
                 _saveButtonRect = null;
                 _cancelButtonRect = null;
                 _snapLineV = null;
                 _snapLineH = null;
                 _statusText = null;
             }
+
+            ReleaseSprites();
 
             onExited?.Invoke();
 
@@ -157,7 +175,9 @@ namespace BetterAdofai.Modules.Display
                 return;
             }
 
-            Image boxImg = CreatePanel(view.Rect, "EditBox", BoxNormalColor);
+            EnsureSprites();
+
+            Image boxImg = CreatePanel(view.Rect, "EditBox", BoxNormalColor, sprite: _roundedFrameSprite);
             boxImg.transform.SetAsFirstSibling();
 
             RectTransform boxRect = boxImg.rectTransform;
@@ -168,13 +188,13 @@ namespace BetterAdofai.Modules.Display
             boxRect.anchoredPosition = Vector2.zero;
             boxRect.sizeDelta = GetViewHitSize(view);
 
-            Image handleImg = CreatePanel(boxRect, "ResizeHandle", HandleNormalColor);
+            Image handleImg = CreatePanel(boxRect, "ResizeHandle", HandleNormalColor, sprite: _roundedFillSprite);
             RectTransform handleRect = handleImg.rectTransform;
             handleRect.anchorMin = new Vector2(1f, 0f);
             handleRect.anchorMax = new Vector2(1f, 0f);
             handleRect.pivot = new Vector2(1f, 0f);
-            handleRect.anchoredPosition = Vector2.zero;
-            handleRect.sizeDelta = new Vector2(18f, 18f);
+            handleRect.anchoredPosition = new Vector2(-2f, 2f);
+            handleRect.sizeDelta = new Vector2(16f, 16f);
 
             view.EditBox = boxImg;
             view.ResizeHandle = handleImg;
@@ -204,6 +224,7 @@ namespace BetterAdofai.Modules.Display
 
             Vector2 screenPos = Input.mousePosition;
 
+            UpdateToolbarHover(screenPos);
             HandleScrollResize(views, screenPos);
 
             if (Input.GetMouseButtonDown(0))
@@ -349,44 +370,61 @@ namespace BetterAdofai.Modules.Display
                 UnityEngine.Object.Destroy(_overlayObject);
             }
 
+            EnsureSprites();
+
             // 전체 화면 레이캐스트를 가로채 아래 게임 UI(버튼·메뉴)가 눌리지 않게 차단합니다.
-            Image bgImage = CreatePanel(overlayRoot, "Display_PositionEditOverlay", new Color(0f, 0f, 0f, 0.42f), raycast: true);
+            Image bgImage = CreatePanel(overlayRoot, "Display_PositionEditOverlay", ScrimColor, raycast: true);
             _overlayObject = bgImage.gameObject;
             _overlayObject.transform.SetAsFirstSibling();
             StretchFull(bgImage.rectTransform);
 
-            Image barImage = CreatePanel(_overlayObject.transform, "Toolbar", new Color(0.08f, 0.08f, 0.1f, 0.92f), raycast: true);
+            Image barImage = CreatePanel(_overlayObject.transform, "Toolbar", ToolbarColor, raycast: true, sprite: _roundedFillSprite);
             RectTransform barRect = barImage.rectTransform;
             barRect.anchorMin = new Vector2(0.5f, 1f);
             barRect.anchorMax = new Vector2(0.5f, 1f);
             barRect.pivot = new Vector2(0.5f, 1f);
             barRect.anchoredPosition = new Vector2(0f, -20f);
-            barRect.sizeDelta = new Vector2(940f, 56f);
+            barRect.sizeDelta = new Vector2(960f, 56f);
 
             var labelObj = new GameObject("StatusLabel", typeof(RectTransform), typeof(TextMeshProUGUI));
             labelObj.transform.SetParent(barRect, false);
             var labelRect = labelObj.GetComponent<RectTransform>();
             labelRect.anchorMin = Vector2.zero;
             labelRect.anchorMax = Vector2.one;
-            labelRect.offsetMin = new Vector2(18f, 0f);
-            labelRect.offsetMax = new Vector2(-252f, 0f);
+            labelRect.offsetMin = new Vector2(20f, 0f);
+            labelRect.offsetMax = new Vector2(-260f, 0f);
 
             _statusText = labelObj.GetComponent<TextMeshProUGUI>();
             _statusText.font = uiFont;
-            _statusText.fontSize = 18;
+            _statusText.fontSize = 17;
             _statusText.alignment = TextAlignmentOptions.MidlineLeft;
             _statusText.textWrappingMode = TextWrappingModes.NoWrap;
-            _statusText.color = Color.white;
+            _statusText.color = new Color(0.93f, 0.94f, 0.96f, 1f);
             _statusText.raycastTarget = false;
             _statusText.text = Loc.T("display.edit_hint");
 
-            _saveButtonRect = CreateToolbarButton(barRect, Loc.T("display.edit_save"), new Vector2(-114f, 0f), 128f,
-                new Color(0.18f, 0.56f, 0.34f, 1f), uiFont);
-            _cancelButtonRect = CreateToolbarButton(barRect, Loc.T("display.edit_cancel"), new Vector2(-16f, 0f), 88f,
-                new Color(0.58f, 0.2f, 0.2f, 1f), uiFont);
+            _saveButtonImage = CreateToolbarButton(barRect, Loc.T("display.edit_save"), new Vector2(-116f, 0f), 132f, SaveNormalColor, uiFont, _roundedFillSprite);
+            _saveButtonRect = _saveButtonImage.rectTransform;
+            _cancelButtonImage = CreateToolbarButton(barRect, Loc.T("display.edit_cancel"), new Vector2(-16f, 0f), 92f, CancelNormalColor, uiFont, _roundedFillSprite);
+            _cancelButtonRect = _cancelButtonImage.rectTransform;
 
             _snapLineV = CreateSnapGuideLine(_overlayObject.transform, "SnapLineV", true);
             _snapLineH = CreateSnapGuideLine(_overlayObject.transform, "SnapLineH", false);
+        }
+
+        private void UpdateToolbarHover(Vector2 screenPos)
+        {
+            if (_saveButtonImage != null && _saveButtonRect != null)
+            {
+                bool hovered = _draggingView == null && RectTransformUtility.RectangleContainsScreenPoint(_saveButtonRect, screenPos, null);
+                _saveButtonImage.color = hovered ? SaveHoverColor : SaveNormalColor;
+            }
+
+            if (_cancelButtonImage != null && _cancelButtonRect != null)
+            {
+                bool hovered = _draggingView == null && RectTransformUtility.RectangleContainsScreenPoint(_cancelButtonRect, screenPos, null);
+                _cancelButtonImage.color = hovered ? CancelHoverColor : CancelNormalColor;
+            }
         }
 
         private static RectTransform CreateSnapGuideLine(Transform parent, string name, bool vertical)
@@ -412,9 +450,9 @@ namespace BetterAdofai.Modules.Display
             return rect;
         }
 
-        private static RectTransform CreateToolbarButton(Transform parent, string label, Vector2 anchoredPos, float width, Color bgColor, TMP_FontAsset font)
+        private static Image CreateToolbarButton(Transform parent, string label, Vector2 anchoredPos, float width, Color bgColor, TMP_FontAsset font, Sprite sprite)
         {
-            Image img = CreatePanel(parent, $"Btn_{label}", bgColor);
+            Image img = CreatePanel(parent, $"Btn_{label}", bgColor, sprite: sprite);
             RectTransform rect = img.rectTransform;
             rect.anchorMin = new Vector2(1f, 0.5f);
             rect.anchorMax = new Vector2(1f, 0.5f);
@@ -428,14 +466,14 @@ namespace BetterAdofai.Modules.Display
 
             var txt = txtObj.GetComponent<TextMeshProUGUI>();
             txt.font = font;
-            txt.fontSize = 16;
+            txt.fontSize = 15;
             txt.alignment = TextAlignmentOptions.Center;
             txt.textWrappingMode = TextWrappingModes.NoWrap;
             txt.color = Color.white;
             txt.raycastTarget = false;
             txt.text = label;
 
-            return rect;
+            return img;
         }
 
         private static Vector2 ApplyAlignmentSnap(
@@ -582,14 +620,64 @@ namespace BetterAdofai.Modules.Display
                 Mathf.Max(40f, view.Text.preferredHeight + 16f));
         }
 
-        private static Image CreatePanel(Transform parent, string name, Color color, bool raycast = false)
+        private static Image CreatePanel(Transform parent, string name, Color color, bool raycast = false, Sprite sprite = null)
         {
             var obj = new GameObject(name, typeof(RectTransform), typeof(Image));
             obj.transform.SetParent(parent, false);
             var img = obj.GetComponent<Image>();
             img.color = color;
             img.raycastTarget = raycast;
+            if (sprite != null)
+            {
+                img.sprite = sprite;
+                img.type = Image.Type.Sliced;
+            }
             return img;
+        }
+
+        private void EnsureSprites()
+        {
+            if (_roundedFillSprite == null)
+            {
+                _roundedFillTex = SettingsTheme.CreateRoundedTexture(Color.white, 6);
+                _roundedFillSprite = CreateSlicedSprite(_roundedFillTex, 6);
+            }
+
+            if (_roundedFrameSprite == null)
+            {
+                _roundedFrameTex = SettingsTheme.CreateRoundedTexture(
+                    new Color(1f, 1f, 1f, 0.14f),
+                    6,
+                    new Color(1f, 1f, 1f, 0.92f),
+                    1.6f);
+                _roundedFrameSprite = CreateSlicedSprite(_roundedFrameTex, 8);
+            }
+        }
+
+        private void ReleaseSprites()
+        {
+            if (_roundedFillSprite != null) UnityEngine.Object.Destroy(_roundedFillSprite);
+            if (_roundedFrameSprite != null) UnityEngine.Object.Destroy(_roundedFrameSprite);
+            if (_roundedFillTex != null) UnityEngine.Object.Destroy(_roundedFillTex);
+            if (_roundedFrameTex != null) UnityEngine.Object.Destroy(_roundedFrameTex);
+            _roundedFillSprite = null;
+            _roundedFrameSprite = null;
+            _roundedFillTex = null;
+            _roundedFrameTex = null;
+        }
+
+        private static Sprite CreateSlicedSprite(Texture2D tex, int slice)
+        {
+            var sprite = Sprite.Create(
+                tex,
+                new Rect(0f, 0f, tex.width, tex.height),
+                new Vector2(0.5f, 0.5f),
+                100f,
+                0,
+                SpriteMeshType.FullRect,
+                new Vector4(slice, slice, slice, slice));
+            sprite.hideFlags = HideFlags.HideAndDontSave;
+            return sprite;
         }
 
         private static void StretchFull(RectTransform rect)

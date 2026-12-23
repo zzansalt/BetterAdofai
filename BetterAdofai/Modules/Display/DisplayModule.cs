@@ -176,7 +176,7 @@ namespace BetterAdofai.Modules.Display
             GUILayout.BeginHorizontal();
             if (GUILayout.Button(
                 _editor.IsEditing ? Loc.T("display.edit_pos_close") : Loc.T("display.edit_pos_open"),
-                _editor.IsEditing ? theme.ButtonOn : theme.Button))
+                theme.ButtonOn))
             {
                 if (_editor.IsEditing)
                 {
@@ -190,23 +190,24 @@ namespace BetterAdofai.Modules.Display
 
             if (GUILayout.Button(
                 _showPlaceholders ? Loc.T("display.placeholders_hide") : Loc.T("display.placeholders_show"),
-                _showPlaceholders ? theme.ButtonOn : theme.Button))
+                _showPlaceholders ? theme.SegOn : theme.Button))
             {
                 _showPlaceholders = !_showPlaceholders;
             }
 
-            if (GUILayout.Button(Loc.T("display.reset_presets"), theme.Button))
+            GUILayout.FlexibleSpace();
+
+            if (GUILayout.Button(Loc.T("display.reset_presets"), theme.DangerButton))
             {
                 Settings.ResetToDefaultPresets();
                 _expandedIndices.Clear();
                 _viewsDirty = true;
             }
-            GUILayout.FlexibleSpace();
             GUILayout.EndHorizontal();
 
             if (_showPlaceholders)
             {
-                GUILayout.Space(4f);
+                GUILayout.Space(8f);
                 GUILayout.BeginVertical(theme.ListContainer);
                 for (int i = 0; i < PlaceholderKeys.Length; i++)
                 {
@@ -219,8 +220,9 @@ namespace BetterAdofai.Modules.Display
             // 프리셋 추가 섹션
             GUILayout.BeginVertical(theme.Section);
             GUILayout.Label(Loc.T("display.preset_add"), theme.RowName);
-            GUILayout.Space(4f);
+            GUILayout.Space(8f);
             DrawPresetButtonRow(theme, 0, PresetFirstRowCount);
+            GUILayout.Space(4f);
             DrawPresetButtonRow(theme, PresetFirstRowCount, DisplaySettings.Presets.Length);
             GUILayout.EndVertical();
 
@@ -292,7 +294,7 @@ namespace BetterAdofai.Modules.Display
                 }
                 GUI.enabled = true;
 
-                if (GUILayout.Button(Loc.T("common.delete"), theme.Button))
+                if (GUILayout.Button(Loc.T("common.delete"), theme.DangerButton))
                 {
                     removeIndex = i;
                 }
@@ -341,9 +343,9 @@ namespace BetterAdofai.Modules.Display
             }
 
             GUILayout.BeginHorizontal();
-            GUILayout.Label(Loc.T("display.item.anchor"), theme.RowName, GUILayout.Width(84f));
+            GUILayout.Label(Loc.T("display.item.anchor"), theme.RowName, GUILayout.Width(88f));
             int anchorIdx = FindAnchorIndex(item.Anchor);
-            if (GUILayout.Button(Loc.T(Anchors[anchorIdx].LabelKey), theme.Button, GUILayout.MinWidth(110f)))
+            if (GUILayout.Button(Loc.T(Anchors[anchorIdx].LabelKey), theme.Button, GUILayout.MinWidth(112f)))
             {
                 item.Anchor = Anchors[(anchorIdx + 1) % Anchors.Length].Anchor;
                 _viewsDirty = true;
@@ -366,7 +368,7 @@ namespace BetterAdofai.Modules.Display
             }
 
             GUILayout.BeginHorizontal();
-            GUILayout.Label(Loc.T("display.item.font_size"), theme.RowName, GUILayout.Width(84f));
+            GUILayout.Label(Loc.T("display.item.font_size"), theme.RowName, GUILayout.Width(88f));
             GUILayout.BeginVertical();
             GUILayout.Space(8f);
             int newSize = Mathf.RoundToInt(GUILayout.HorizontalSlider(item.FontSize, 10f, 96f, GUILayout.Width(180f)));
@@ -381,15 +383,17 @@ namespace BetterAdofai.Modules.Display
             }
 
             GUILayout.BeginHorizontal();
-            GUILayout.Label(Loc.T("display.item.color"), theme.RowName, GUILayout.Width(84f));
-            string hex = GUILayout.TextField(item.ColorHex ?? "#FFFFFF", theme.InputField, GUILayout.Width(100f));
+            GUILayout.Label(Loc.T("display.item.color"), theme.RowName, GUILayout.Width(88f));
+            ui.ColorSwatch(ParseColor(item.ColorHex), 20f);
+            GUILayout.Space(4f);
+            string hex = GUILayout.TextField(item.ColorHex ?? "#FFFFFF", theme.InputField, GUILayout.Width(96f));
             if (hex != item.ColorHex)
             {
                 item.ColorHex = hex;
                 _viewsDirty = true;
             }
 
-            GUILayout.Space(10f);
+            GUILayout.Space(12f);
             GUILayout.Label(Loc.T("display.item.outline"), theme.RowName, GUILayout.ExpandWidth(false));
             bool outline = ui.Pill(item.Outline);
             if (outline != item.Outline)
@@ -398,7 +402,7 @@ namespace BetterAdofai.Modules.Display
                 _viewsDirty = true;
             }
 
-            GUILayout.Space(10f);
+            GUILayout.Space(12f);
             GUILayout.Label(Loc.T("display.item.shadow"), theme.RowName, GUILayout.ExpandWidth(false));
             bool shadow = ui.Pill(item.Shadow);
             if (shadow != item.Shadow)
@@ -413,7 +417,7 @@ namespace BetterAdofai.Modules.Display
         private static string DrawTextField(SettingsTheme theme, string label, string value)
         {
             GUILayout.BeginHorizontal();
-            GUILayout.Label(label, theme.RowName, GUILayout.Width(84f));
+            GUILayout.Label(label, theme.RowName, GUILayout.Width(88f));
             string result = GUILayout.TextField(value ?? string.Empty, theme.InputField);
             GUILayout.EndHorizontal();
             return result;
@@ -422,12 +426,12 @@ namespace BetterAdofai.Modules.Display
         private static float DrawFloatField(SettingsTheme theme, string label, float value, float min, float max)
         {
             GUILayout.BeginHorizontal();
-            GUILayout.Label(label, theme.RowName, GUILayout.Width(84f));
+            GUILayout.Label(label, theme.RowName, GUILayout.Width(88f));
             GUILayout.BeginVertical();
             GUILayout.Space(8f);
             float slider = GUILayout.HorizontalSlider(value, min, max, GUILayout.Width(180f));
             GUILayout.EndVertical();
-            string input = GUILayout.TextField(Mathf.RoundToInt(slider).ToString(), theme.InputField, GUILayout.Width(68f));
+            string input = GUILayout.TextField(Mathf.RoundToInt(slider).ToString(), theme.InputField, GUILayout.Width(72f));
             GUILayout.FlexibleSpace();
             GUILayout.EndHorizontal();
 
