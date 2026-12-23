@@ -29,6 +29,7 @@
     "info.font_license": "Font License",
     "info.font_license_desc": "This mod includes the \"Cafe24 Ssurround\" font by Cafe24 Corp. under the SIL Open Font License 1.1. See Font/OFL-Cafe24Ssurround.txt in the mod folder for the full license.",
     "info.cafe24_fonts": "Cafe24 Fonts",
+    "display.name": "Display",
     "display.desc": "Displays progress, accuracy, song time, best record, CBPM, TBPM, KPS, FPS, and custom text.",
     "display.only_in_game": "Show only during gameplay",
     "display.only_in_game_desc": "Hide in menus and editor mode; show only while playing a level.",

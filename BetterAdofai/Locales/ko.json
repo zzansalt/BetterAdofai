@@ -29,6 +29,7 @@
     "info.font_license": "폰트 라이선스",
     "info.font_license_desc": "이 모드에는 카페24(주)이 제공한 \"카페24 써라운드\" 폰트(SIL Open Font License 1.1)가 적용되어 있습니다. 전문은 모드 폴더의 Font/OFL-Cafe24Ssurround.txt에서 확인할 수 있습니다.",
     "info.cafe24_fonts": "카페24 폰트",
+    "display.name": "디스플레이",
     "display.desc": "진행도, 정확도, 노래 시간, 최고 기록, CBPM, TBPM, KPS, FPS 등을 화면에 표시합니다.",
     "display.only_in_game": "게임 플레이 중에만 표시",
     "display.only_in_game_desc": "메뉴·에디터 편집 화면에서는 숨기고 플레이 중에만 표시합니다.",

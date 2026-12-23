@@ -23,7 +23,7 @@ namespace BetterAdofai.Modules.Display
     public sealed class DisplayModule : ModModule<DisplaySettings>
     {
         public static bool IsEditingOverlay { get; private set; }
-        public override string DisplayName => "Display";
+        public override string DisplayName => Loc.T("display.name");
         public override string Description => Loc.T("display.desc");
         public override ModuleCategory Category => ModuleCategory.Visual;
 
