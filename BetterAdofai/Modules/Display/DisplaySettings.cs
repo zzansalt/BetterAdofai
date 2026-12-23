@@ -7,12 +7,12 @@ namespace BetterAdofai.Modules.Display
     public sealed class DisplayItem
     {
         public bool Enabled { get; set; } = true;
-        public string Name { get; set; } = "새 디스플레이";
-        public string Template { get; set; } = "{time}";
+        public string Name { get; set; } = string.Empty;
+        public string Template { get; set; } = string.Empty;
         public TextAnchor Anchor { get; set; } = TextAnchor.UpperLeft;
         public float OffsetX { get; set; } = 24f;
         public float OffsetY { get; set; } = -24f;
-        public int FontSize { get; set; } = 28;
+        public int FontSize { get; set; } = 24;
         public string ColorHex { get; set; } = "#FFFFFF";
         public bool Outline { get; set; } = true;
         public bool Shadow { get; set; } = false;
@@ -43,9 +43,13 @@ namespace BetterAdofai.Modules.Display
             Items.Clear();
             Items.Add(CreateProgressPreset());
             Items.Add(CreateAccuracyPreset());
+            Items.Add(CreateXAccuracyPreset());
             Items.Add(CreateTimePreset());
-            Items.Add(CreateBpmPreset());
-            Items.Add(CreatePerformancePreset());
+            Items.Add(CreateBestPreset());
+            Items.Add(CreateTbpmPreset());
+            Items.Add(CreateCbpmPreset());
+            Items.Add(CreateKpsPreset());
+            Items.Add(CreateFpsPreset());
             PresetsInitialized = true;
         }
 
@@ -54,12 +58,12 @@ namespace BetterAdofai.Modules.Display
             return new DisplayItem
             {
                 Enabled = true,
-                Name = "진행도 / 최고 기록",
-                Template = "{progress}% (최고 {best}%)",
+                Name = Loc.T("display.preset.progress"),
+                Template = Loc.T("display.tpl.progress"),
                 Anchor = TextAnchor.UpperLeft,
                 OffsetX = 24f,
                 OffsetY = -24f,
-                FontSize = 26,
+                FontSize = 24,
                 ColorHex = "#FFFFFF",
                 Outline = true
             };
@@ -70,11 +74,11 @@ namespace BetterAdofai.Modules.Display
             return new DisplayItem
             {
                 Enabled = true,
-                Name = "정확도 / 절대 정확도",
-                Template = "정확도 {acc}% | 절대 {xacc}%",
+                Name = Loc.T("display.preset.acc"),
+                Template = Loc.T("display.tpl.acc"),
                 Anchor = TextAnchor.UpperLeft,
                 OffsetX = 24f,
-                OffsetY = -60f,
+                OffsetY = -58f,
                 FontSize = 24,
                 ColorHex = "#FFFFFF",
                 Outline = true
@@ -86,27 +90,11 @@ namespace BetterAdofai.Modules.Display
             return new DisplayItem
             {
                 Enabled = true,
-                Name = "절대 정확도",
-                Template = "절대 정확도 {xacc}%",
+                Name = Loc.T("display.preset.xacc"),
+                Template = Loc.T("display.tpl.xacc"),
                 Anchor = TextAnchor.UpperLeft,
                 OffsetX = 24f,
                 OffsetY = -92f,
-                FontSize = 24,
-                ColorHex = "#FFFFFF",
-                Outline = true
-            };
-        }
-
-        public static DisplayItem CreateBestPreset()
-        {
-            return new DisplayItem
-            {
-                Enabled = true,
-                Name = "최고 기록",
-                Template = "최고 {best}%",
-                Anchor = TextAnchor.UpperLeft,
-                OffsetX = 24f,
-                OffsetY = -124f,
                 FontSize = 24,
                 ColorHex = "#FFFFFF",
                 Outline = true
@@ -118,91 +106,27 @@ namespace BetterAdofai.Modules.Display
             return new DisplayItem
             {
                 Enabled = true,
-                Name = "노래 시간",
-                Template = "{time} / {length}",
+                Name = Loc.T("display.preset.time"),
+                Template = Loc.T("display.tpl.time"),
                 Anchor = TextAnchor.UpperLeft,
                 OffsetX = 24f,
-                OffsetY = -96f,
+                OffsetY = -126f,
                 FontSize = 24,
                 ColorHex = "#FFFFFF",
                 Outline = true
             };
         }
 
-        public static DisplayItem CreateTilePreset()
+        public static DisplayItem CreateBestPreset()
         {
             return new DisplayItem
             {
                 Enabled = true,
-                Name = "타일 / 남은 타일",
-                Template = "타일 {tile} / {tiles} (남은 {remain})",
+                Name = Loc.T("display.preset.best"),
+                Template = Loc.T("display.tpl.best"),
                 Anchor = TextAnchor.UpperLeft,
                 OffsetX = 24f,
-                OffsetY = -132f,
-                FontSize = 24,
-                ColorHex = "#FFFFFF",
-                Outline = true
-            };
-        }
-
-        public static DisplayItem CreateBpmPreset()
-        {
-            return new DisplayItem
-            {
-                Enabled = true,
-                Name = "CBPM / TBPM",
-                Template = "CBPM {cbpm} | TBPM {tbpm}",
-                Anchor = TextAnchor.UpperRight,
-                OffsetX = -24f,
-                OffsetY = -24f,
-                FontSize = 24,
-                ColorHex = "#FFFFFF",
-                Outline = true
-            };
-        }
-
-        public static DisplayItem CreateKpsPreset()
-        {
-            return new DisplayItem
-            {
-                Enabled = true,
-                Name = "KPS",
-                Template = "KPS {kps}",
-                Anchor = TextAnchor.UpperRight,
-                OffsetX = -24f,
-                OffsetY = -60f,
-                FontSize = 24,
-                ColorHex = "#FFFFFF",
-                Outline = true
-            };
-        }
-
-        public static DisplayItem CreateFpsPreset()
-        {
-            return new DisplayItem
-            {
-                Enabled = true,
-                Name = "FPS",
-                Template = "FPS {fps}",
-                Anchor = TextAnchor.UpperRight,
-                OffsetX = -24f,
-                OffsetY = -96f,
-                FontSize = 24,
-                ColorHex = "#FFFFFF",
-                Outline = true
-            };
-        }
-
-        public static DisplayItem CreatePerformancePreset()
-        {
-            return new DisplayItem
-            {
-                Enabled = true,
-                Name = "KPS / FPS",
-                Template = "KPS {kps} | FPS {fps}",
-                Anchor = TextAnchor.UpperRight,
-                OffsetX = -24f,
-                OffsetY = -60f,
+                OffsetY = -160f,
                 FontSize = 24,
                 ColorHex = "#FFFFFF",
                 Outline = true
@@ -214,11 +138,11 @@ namespace BetterAdofai.Modules.Display
             return new DisplayItem
             {
                 Enabled = true,
-                Name = "시도 횟수",
-                Template = "시도 {attempt} / 전체 {full_attempt}",
+                Name = Loc.T("display.preset.attempt"),
+                Template = Loc.T("display.tpl.attempt"),
                 Anchor = TextAnchor.UpperRight,
                 OffsetX = -24f,
-                OffsetY = -132f,
+                OffsetY = -24f,
                 FontSize = 24,
                 ColorHex = "#FFFFFF",
                 Outline = true
@@ -230,11 +154,91 @@ namespace BetterAdofai.Modules.Display
             return new DisplayItem
             {
                 Enabled = true,
-                Name = "전체 시도 횟수",
-                Template = "전체 시도 {full_attempt}",
+                Name = Loc.T("display.preset.full_attempt"),
+                Template = Loc.T("display.tpl.full_attempt"),
                 Anchor = TextAnchor.UpperRight,
                 OffsetX = -24f,
-                OffsetY = -168f,
+                OffsetY = -58f,
+                FontSize = 24,
+                ColorHex = "#FFFFFF",
+                Outline = true
+            };
+        }
+
+        public static DisplayItem CreateTbpmPreset()
+        {
+            return new DisplayItem
+            {
+                Enabled = true,
+                Name = Loc.T("display.preset.tbpm"),
+                Template = Loc.T("display.tpl.tbpm"),
+                Anchor = TextAnchor.UpperRight,
+                OffsetX = -24f,
+                OffsetY = -92f,
+                FontSize = 24,
+                ColorHex = "#FFFFFF",
+                Outline = true
+            };
+        }
+
+        public static DisplayItem CreateCbpmPreset()
+        {
+            return new DisplayItem
+            {
+                Enabled = true,
+                Name = Loc.T("display.preset.cbpm"),
+                Template = Loc.T("display.tpl.cbpm"),
+                Anchor = TextAnchor.UpperRight,
+                OffsetX = -24f,
+                OffsetY = -126f,
+                FontSize = 24,
+                ColorHex = "#FFFFFF",
+                Outline = true
+            };
+        }
+
+        public static DisplayItem CreateKpsPreset()
+        {
+            return new DisplayItem
+            {
+                Enabled = true,
+                Name = Loc.T("display.preset.kps"),
+                Template = Loc.T("display.tpl.kps"),
+                Anchor = TextAnchor.UpperRight,
+                OffsetX = -24f,
+                OffsetY = -160f,
+                FontSize = 24,
+                ColorHex = "#FFFFFF",
+                Outline = true
+            };
+        }
+
+        public static DisplayItem CreateFpsPreset()
+        {
+            return new DisplayItem
+            {
+                Enabled = true,
+                Name = Loc.T("display.preset.fps"),
+                Template = Loc.T("display.tpl.fps"),
+                Anchor = TextAnchor.UpperRight,
+                OffsetX = -24f,
+                OffsetY = -194f,
+                FontSize = 24,
+                ColorHex = "#FFFFFF",
+                Outline = true
+            };
+        }
+
+        public static DisplayItem CreateTilePreset()
+        {
+            return new DisplayItem
+            {
+                Enabled = true,
+                Name = Loc.T("display.preset.tile"),
+                Template = Loc.T("display.tpl.tile"),
+                Anchor = TextAnchor.UpperRight,
+                OffsetX = -24f,
+                OffsetY = -228f,
                 FontSize = 24,
                 ColorHex = "#FFFFFF",
                 Outline = true
@@ -246,7 +250,7 @@ namespace BetterAdofai.Modules.Display
             return new DisplayItem
             {
                 Enabled = true,
-                Name = "커스텀 텍스트",
+                Name = Loc.T("display.preset.custom"),
                 Template = string.Empty,
                 Anchor = TextAnchor.UpperLeft,
                 OffsetX = 24f,

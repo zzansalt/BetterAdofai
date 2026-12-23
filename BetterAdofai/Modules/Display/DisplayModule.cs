@@ -204,6 +204,7 @@ namespace BetterAdofai.Modules.Display
                 GUILayout.Label(Loc.T("display.ph.time"), theme.RowDesc);
                 GUILayout.Label(Loc.T("display.ph.bpm"), theme.RowDesc);
                 GUILayout.Label(Loc.T("display.ph.perf"), theme.RowDesc);
+                GUILayout.Label(Loc.T("display.ph.decimals"), theme.RowDesc);
                 GUILayout.EndVertical();
             }
             GUILayout.EndVertical();
@@ -220,12 +221,13 @@ namespace BetterAdofai.Modules.Display
             if (GUILayout.Button(Loc.T("display.preset.time"), theme.Button)) AddItem(DisplaySettings.CreateTimePreset());
             if (GUILayout.Button(Loc.T("display.preset.best"), theme.Button)) AddItem(DisplaySettings.CreateBestPreset());
             if (GUILayout.Button(Loc.T("display.preset.attempt"), theme.Button)) AddItem(DisplaySettings.CreateAttemptPreset());
+            if (GUILayout.Button(Loc.T("display.preset.full_attempt"), theme.Button)) AddItem(DisplaySettings.CreateFullAttemptPreset());
             GUILayout.FlexibleSpace();
             GUILayout.EndHorizontal();
 
             GUILayout.BeginHorizontal();
-            if (GUILayout.Button(Loc.T("display.preset.full_attempt"), theme.Button)) AddItem(DisplaySettings.CreateFullAttemptPreset());
-            if (GUILayout.Button(Loc.T("display.preset.bpm"), theme.Button)) AddItem(DisplaySettings.CreateBpmPreset());
+            if (GUILayout.Button(Loc.T("display.preset.tbpm"), theme.Button)) AddItem(DisplaySettings.CreateTbpmPreset());
+            if (GUILayout.Button(Loc.T("display.preset.cbpm"), theme.Button)) AddItem(DisplaySettings.CreateCbpmPreset());
             if (GUILayout.Button(Loc.T("display.preset.kps"), theme.Button)) AddItem(DisplaySettings.CreateKpsPreset());
             if (GUILayout.Button(Loc.T("display.preset.fps"), theme.Button)) AddItem(DisplaySettings.CreateFpsPreset());
             if (GUILayout.Button(Loc.T("display.preset.tile"), theme.Button)) AddItem(DisplaySettings.CreateTilePreset());
