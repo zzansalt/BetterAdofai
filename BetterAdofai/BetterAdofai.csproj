@@ -107,6 +107,7 @@
         <Compile Include="Core\ModulePatchAttribute.cs"/>
         <Compile Include="Core\ModuleSettings.cs"/>
         <Compile Include="Core\SettingsStore.cs"/>
+        <Compile Include="Core\UpdateChecker.cs"/>
         <Compile Include="Main.cs"/>
         <Compile Include="Modules\Display\DisplayDataProvider.cs"/>
         <Compile Include="Modules\Display\DisplayLayoutEditor.cs"/>

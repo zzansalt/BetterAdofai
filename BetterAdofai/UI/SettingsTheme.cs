@@ -16,6 +16,7 @@ namespace BetterAdofai.UI
         private GUIStyle _previewRowOff;
 
         public GUIStyle TabBar { get; private set; }
+        public GUIStyle UpdateBanner { get; private set; }
         public GUIStyle Section { get; private set; }
         public GUIStyle ItemCard { get; private set; }
         public GUIStyle ListContainer { get; private set; }
@@ -80,6 +81,7 @@ namespace BetterAdofai.UI
 
             // Nested radius: Panel 12 -> Inset 8 -> Card/Control 6~8
             TabBar = MakeBoxStyle(insetBg, hairlineSoft, 10, 4, 4, new RectOffset(4, 4, 0, 8));
+            UpdateBanner = MakeBoxStyle(panelBg, accentHairline, 10, 12, 8, new RectOffset(4, 4, 0, 8));
             Section = MakeBoxStyle(panelBg, hairline, 12, 16, 12, new RectOffset(4, 4, 4, 8));
             ListContainer = MakeBoxStyle(insetBg, hairlineSoft, 8, 8, 8, new RectOffset(0, 0, 4, 4));
             ItemCard = MakeBoxStyle(itemCardBg, hairline, 6, 12, 8, new RectOffset(0, 0, 4, 4));

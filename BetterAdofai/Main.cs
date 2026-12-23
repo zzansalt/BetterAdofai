@@ -37,6 +37,7 @@ namespace BetterAdofai
             };
 
             FontManager.Initialize(modEntry.Path);
+            UpdateChecker.CheckAsync(modEntry);
 
             modEntry.OnToggle = OnToggle;
             modEntry.OnGUI = OnGUI;

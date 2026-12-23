@@ -12,6 +12,7 @@ namespace BetterAdofai.UI
     public sealed class SettingsWindow : IDisposable
     {
         private const string RepoUrl = "https://github.com/zzansalt/BetterAdofai";
+        private const string ReleasesUrl = "https://github.com/zzansalt/BetterAdofai/releases/latest";
         private const string Cafe24FontsUrl = "https://fonts.cafe24.com";
         private static readonly string[] TabKeys = { "tab.general", "tab.modules", "tab.info" };
         // ADOFAI 불과 얼음 세계관에서 따온 절제된 추천 강조 색 프리셋 (얼음 / 불꽃 / 민트 / 기본)
@@ -24,6 +25,7 @@ namespace BetterAdofai.UI
         private string _fontSearch = string.Empty;
         private Vector2 _fontScrollPos;
         private string _accentEdit;
+        private bool _updateBannerDismissed;
 
         public SettingsTheme Theme => _theme;
         public Action<string> OnFontChanged { get; set; }
@@ -43,6 +45,11 @@ namespace BetterAdofai.UI
             }
             GUILayout.FlexibleSpace();
             GUILayout.EndHorizontal();
+
+            if (!_updateBannerDismissed && UpdateChecker.Status == UpdateStatus.UpdateAvailable)
+            {
+                DrawUpdateBanner(modEntry);
+            }
 
             if (!isModActive)
             {
@@ -347,13 +354,54 @@ namespace BetterAdofai.UI
             }
         }
 
+        private void DrawUpdateBanner(UnityModManager.ModEntry modEntry)
+        {
+            GUILayout.BeginVertical(_theme.UpdateBanner);
+            BeginRow(
+                Loc.F("update.available", modEntry.Info.Version, UpdateChecker.LatestVersion),
+                Loc.T("update.available_desc"));
+
+            if (GUILayout.Button(Loc.T("update.open_release"), _theme.ButtonOn))
+            {
+                Application.OpenURL(ReleasesUrl);
+            }
+
+            if (GUILayout.Button("×", _theme.Button, GUILayout.MinWidth(32f)))
+            {
+                _updateBannerDismissed = true;
+            }
+            EndRow();
+            GUILayout.EndVertical();
+        }
+
         private void DrawInfoTab(UnityModManager.ModEntry modEntry)
         {
             GUILayout.BeginVertical(_theme.Section);
             BeginRow(Loc.T("info.mod"), modEntry.Info.DisplayName);
             EndRow();
-            BeginRow(Loc.T("info.version"), "v" + modEntry.Info.Version);
+
+            string updateStatus = GetUpdateStatusLabel();
+            string versionDesc = string.IsNullOrEmpty(updateStatus)
+                ? "v" + modEntry.Info.Version
+                : "v" + modEntry.Info.Version + "  ·  " + updateStatus;
+            BeginRow(Loc.T("info.version"), versionDesc);
+            if (UpdateChecker.Status == UpdateStatus.UpdateAvailable)
+            {
+                if (GUILayout.Button(Loc.T("update.open_release"), _theme.ButtonOn))
+                {
+                    Application.OpenURL(ReleasesUrl);
+                }
+            }
+
+            GUI.enabled = UpdateChecker.Status != UpdateStatus.Checking;
+            if (GUILayout.Button(Loc.T("update.check"), _theme.Button))
+            {
+                _updateBannerDismissed = false;
+                UpdateChecker.CheckAsync(modEntry, force: true);
+            }
+            GUI.enabled = true;
             EndRow();
+
             BeginRow(Loc.T("info.repo"), RepoUrl);
             if (GUILayout.Button(Loc.T("info.open_github"), _theme.Button))
             {
@@ -370,6 +418,18 @@ namespace BetterAdofai.UI
             }
             EndRow();
             GUILayout.EndVertical();
+        }
+
+        private static string GetUpdateStatusLabel()
+        {
+            switch (UpdateChecker.Status)
+            {
+                case UpdateStatus.Checking: return Loc.T("update.checking");
+                case UpdateStatus.UpToDate: return Loc.T("update.up_to_date");
+                case UpdateStatus.UpdateAvailable: return Loc.F("update.new_short", UpdateChecker.LatestVersion);
+                case UpdateStatus.Failed: return Loc.T("update.failed");
+                default: return string.Empty;
+            }
         }
 
         private void SetFont(GeneralSettings general, string fontName)
