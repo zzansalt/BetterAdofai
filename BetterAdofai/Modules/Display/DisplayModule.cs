@@ -71,6 +71,8 @@ namespace BetterAdofai.Modules.Display
         private GameObject _editOverlayObject;
         private RectTransform _editSaveButtonRect;
         private RectTransform _editCancelButtonRect;
+        private RectTransform _snapLineV;
+        private RectTransform _snapLineH;
         private TextMeshProUGUI _editStatusText;
         private DisplayView _draggingView;
         private bool _isResizing;
@@ -588,6 +590,8 @@ namespace BetterAdofai.Modules.Display
                 _editOverlayObject = null;
                 _editSaveButtonRect = null;
                 _editCancelButtonRect = null;
+                _snapLineV = null;
+                _snapLineH = null;
                 _editStatusText = null;
             }
 
@@ -672,6 +676,40 @@ namespace BetterAdofai.Modules.Display
                 new Color(0.18f, 0.56f, 0.34f, 1f), uiFont);
             _editCancelButtonRect = CreateToolbarButton(bar.transform, Loc.T("display.edit_cancel"), new Vector2(-16f, 0f), 88f,
                 new Color(0.58f, 0.2f, 0.2f, 1f), uiFont);
+
+            _snapLineV = CreateSnapGuideLine(_editOverlayObject.transform, "SnapLineV", true);
+            _snapLineH = CreateSnapGuideLine(_editOverlayObject.transform, "SnapLineH", false);
+        }
+
+        private static RectTransform CreateSnapGuideLine(Transform parent, string name, bool vertical)
+        {
+            var lineObj = new GameObject(name, typeof(RectTransform), typeof(Image));
+            lineObj.transform.SetParent(parent, false);
+
+            var rect = lineObj.GetComponent<RectTransform>();
+            if (vertical)
+            {
+                rect.anchorMin = new Vector2(0.5f, 0f);
+                rect.anchorMax = new Vector2(0.5f, 1f);
+                rect.pivot = new Vector2(0.5f, 0.5f);
+                rect.sizeDelta = new Vector2(2f, 0f);
+            }
+            else
+            {
+                rect.anchorMin = new Vector2(0f, 0.5f);
+                rect.anchorMax = new Vector2(1f, 0.5f);
+                rect.pivot = new Vector2(0.5f, 0.5f);
+                rect.sizeDelta = new Vector2(0f, 2f);
+            }
+
+            rect.anchoredPosition = Vector2.zero;
+
+            var img = lineObj.GetComponent<Image>();
+            img.color = new Color(0.35f, 0.88f, 1f, 0.85f);
+            img.raycastTarget = false;
+
+            lineObj.SetActive(false);
+            return rect;
         }
 
         private static RectTransform CreateToolbarButton(Transform parent, string label, Vector2 anchoredPos, float width, Color bgColor, TMP_FontAsset font)
@@ -863,6 +901,17 @@ namespace BetterAdofai.Modules.Display
                 else
                 {
                     Vector2 newOffset = _dragStartOffset + delta;
+                    bool disableSnap = Input.GetKey(KeyCode.LeftAlt) || Input.GetKey(KeyCode.RightAlt);
+                    if (!disableSnap)
+                    {
+                        newOffset = ApplyAlignmentSnap(_draggingView, newOffset, out float? snappedX, out float? snappedY);
+                        UpdateSnapGuideLines(snappedX, snappedY);
+                    }
+                    else
+                    {
+                        UpdateSnapGuideLines(null, null);
+                    }
+
                     _draggingView.Item.OffsetX = Mathf.Round(newOffset.x);
                     _draggingView.Item.OffsetY = Mathf.Round(newOffset.y);
                     _draggingView.Rect.anchoredPosition = new Vector2(_draggingView.Item.OffsetX, _draggingView.Item.OffsetY);
@@ -886,11 +935,122 @@ namespace BetterAdofai.Modules.Display
                     _draggingView.ResizeHandle.color = new Color(0.49f, 0.55f, 1f, 0.9f);
                 }
 
+                UpdateSnapGuideLines(null, null);
                 _draggingView = null;
                 _isResizing = false;
                 if (_editStatusText != null)
                 {
                     _editStatusText.text = Loc.T("display.edit_hint");
+                }
+            }
+        }
+
+        private Vector2 ApplyAlignmentSnap(DisplayView moving, Vector2 candidateOffset, out float? snappedX, out float? snappedY)
+        {
+            const float snapThreshold = 10f;
+            snappedX = null;
+            snappedY = null;
+
+            Rect movingRect = GetLocalBounds(moving, candidateOffset);
+            float[] movingXs = { movingRect.xMin, movingRect.center.x, movingRect.xMax };
+            float[] movingYs = { movingRect.yMin, movingRect.center.y, movingRect.yMax };
+
+            float bestDx = snapThreshold + 1f;
+            float bestDy = snapThreshold + 1f;
+            float bestSnapX = 0f;
+            float bestSnapY = 0f;
+
+            // 화면 정중앙 (X=0, Y=0) 스냅 후보
+            CheckSnapAxis(movingXs, 0f, ref bestDx, ref bestSnapX, ref snappedX);
+            CheckSnapAxis(movingYs, 0f, ref bestDy, ref bestSnapY, ref snappedY);
+
+            // 다른 활성 항목들의 좌/중앙/우 및 상/중앙/하 스냅 후보
+            for (int i = 0; i < _views.Count; i++)
+            {
+                var other = _views[i];
+                if (other == moving || !other.GameObject.activeSelf)
+                {
+                    continue;
+                }
+
+                Rect otherRect = GetLocalBounds(other, new Vector2(other.Item.OffsetX, other.Item.OffsetY));
+                CheckSnapAxis(movingXs, otherRect.xMin, ref bestDx, ref bestSnapX, ref snappedX);
+                CheckSnapAxis(movingXs, otherRect.center.x, ref bestDx, ref bestSnapX, ref snappedX);
+                CheckSnapAxis(movingXs, otherRect.xMax, ref bestDx, ref bestSnapX, ref snappedX);
+
+                CheckSnapAxis(movingYs, otherRect.yMin, ref bestDy, ref bestSnapY, ref snappedY);
+                CheckSnapAxis(movingYs, otherRect.center.y, ref bestDy, ref bestSnapY, ref snappedY);
+                CheckSnapAxis(movingYs, otherRect.yMax, ref bestDy, ref bestSnapY, ref snappedY);
+            }
+
+            if (snappedX.HasValue)
+            {
+                candidateOffset.x += bestDx;
+            }
+
+            if (snappedY.HasValue)
+            {
+                candidateOffset.y += bestDy;
+            }
+
+            return candidateOffset;
+        }
+
+        private static void CheckSnapAxis(float[] movingPoints, float target, ref float bestDelta, ref float bestTarget, ref float? snappedTarget)
+        {
+            for (int i = 0; i < movingPoints.Length; i++)
+            {
+                float delta = target - movingPoints[i];
+                if (Mathf.Abs(delta) < Mathf.Abs(bestDelta))
+                {
+                    bestDelta = delta;
+                    bestTarget = target;
+                    snappedTarget = target;
+                }
+            }
+        }
+
+        private Rect GetLocalBounds(DisplayView view, Vector2 offset)
+        {
+            Rect canvasRect = OverlayRoot.rect;
+            Vector2 anchor = GetAnchorVector(view.Item.Anchor);
+            Vector2 size = GetViewHitSize(view);
+
+            float pivotX = canvasRect.xMin + canvasRect.width * anchor.x + offset.x;
+            float pivotY = canvasRect.yMin + canvasRect.height * anchor.y + offset.y;
+
+            float left = pivotX - size.x * anchor.x;
+            float bottom = pivotY - size.y * anchor.y;
+            return new Rect(left, bottom, size.x, size.y);
+        }
+
+        private void UpdateSnapGuideLines(float? x, float? y)
+        {
+            if (_snapLineV != null)
+            {
+                bool showV = x.HasValue;
+                if (_snapLineV.gameObject.activeSelf != showV)
+                {
+                    _snapLineV.gameObject.SetActive(showV);
+                }
+
+                if (showV)
+                {
+                    _snapLineV.anchoredPosition = new Vector2(x.Value, 0f);
+                }
+            }
+
+            if (_snapLineH != null)
+            {
+                bool showH = y.HasValue;
+                if (_snapLineH.gameObject.activeSelf != showH)
+                {
+                    _snapLineH.gameObject.SetActive(showH);
+                }
+
+                if (showH)
+                {
+                    _snapLineH.anchoredPosition = new Vector2(0f, y.Value);
                 }
             }
         }

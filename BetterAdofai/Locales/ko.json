@@ -34,7 +34,7 @@
     "display.only_in_game_desc": "메뉴·에디터 편집 화면에서는 숨기고 플레이 중에만 표시합니다.",
     "display.edit_pos_open": "위치 / 크기 편집",
     "display.edit_pos_close": "편집 저장 후 닫기",
-    "display.edit_hint": "편집 모드 — 드래그: 위치 이동 · 우측 하단 핸들/휠: 크기 조절 (ESC: 저장)",
+    "display.edit_hint": "드래그: 이동 (자동 맞춤, Alt: 해제) · 모서리/휠: 크기 · ESC: 저장",
     "display.edit_save": "저장 후 닫기",
     "display.edit_cancel": "취소",
     "display.edit_moving": "이동 중: {0}  (X: {1}, Y: {2})",

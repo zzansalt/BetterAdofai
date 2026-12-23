@@ -34,7 +34,7 @@
     "display.only_in_game_desc": "Hide in menus and editor mode; show only while playing a level.",
     "display.edit_pos_open": "Edit Position & Size",
     "display.edit_pos_close": "Save & Close Editor",
-    "display.edit_hint": "Edit Mode — Drag: Move · Corner handle / Wheel: Resize (ESC: Save)",
+    "display.edit_hint": "Drag: Move (Auto-snap, Alt: Free) · Corner/Wheel: Resize · ESC: Save",
     "display.edit_save": "Save & Close",
     "display.edit_cancel": "Cancel",
     "display.edit_moving": "Moving: {0}  (X: {1}, Y: {2})",
