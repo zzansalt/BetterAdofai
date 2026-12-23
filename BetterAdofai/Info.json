@@ -1,8 +1,0 @@
-{
-    "Id": "BetterAdofai",
-    "DisplayName": "BetterAdofai",
-    "Author": "BetterAdofai",
-    "Version": "0.1.0",
-    "AssemblyName": "BetterAdofai.dll",
-    "EntryMethod": "BetterAdofai.Main.Load"
-}
