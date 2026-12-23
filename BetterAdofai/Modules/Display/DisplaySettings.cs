@@ -18,8 +18,61 @@ namespace BetterAdofai.Modules.Display
         public bool Shadow { get; set; } = false;
     }
 
+    internal readonly struct DisplayPreset
+    {
+        public readonly string NameKey;
+        public readonly string TemplateKey;
+        public readonly TextAnchor Anchor;
+        public readonly float OffsetX;
+        public readonly float OffsetY;
+        public readonly bool IsDefault;
+
+        public DisplayPreset(string nameKey, string templateKey, TextAnchor anchor, float offsetX, float offsetY, bool isDefault)
+        {
+            NameKey = nameKey;
+            TemplateKey = templateKey;
+            Anchor = anchor;
+            OffsetX = offsetX;
+            OffsetY = offsetY;
+            IsDefault = isDefault;
+        }
+
+        public DisplayItem CreateItem()
+        {
+            return new DisplayItem
+            {
+                Enabled = true,
+                Name = Loc.T(NameKey),
+                Template = string.IsNullOrEmpty(TemplateKey) ? string.Empty : Loc.T(TemplateKey),
+                Anchor = Anchor,
+                OffsetX = OffsetX,
+                OffsetY = OffsetY,
+                FontSize = 24,
+                ColorHex = "#FFFFFF",
+                Outline = true
+            };
+        }
+    }
+
     public sealed class DisplaySettings : ModuleSettings
     {
+        internal static readonly DisplayPreset[] Presets =
+        {
+            new DisplayPreset("display.preset.progress", "display.tpl.progress", TextAnchor.UpperLeft, 24f, -24f, true),
+            new DisplayPreset("display.preset.acc", "display.tpl.acc", TextAnchor.UpperLeft, 24f, -58f, true),
+            new DisplayPreset("display.preset.xacc", "display.tpl.xacc", TextAnchor.UpperLeft, 24f, -92f, true),
+            new DisplayPreset("display.preset.time", "display.tpl.time", TextAnchor.UpperLeft, 24f, -126f, true),
+            new DisplayPreset("display.preset.best", "display.tpl.best", TextAnchor.UpperLeft, 24f, -160f, true),
+            new DisplayPreset("display.preset.attempt", "display.tpl.attempt", TextAnchor.UpperRight, -24f, -24f, false),
+            new DisplayPreset("display.preset.full_attempt", "display.tpl.full_attempt", TextAnchor.UpperRight, -24f, -58f, false),
+            new DisplayPreset("display.preset.tbpm", "display.tpl.tbpm", TextAnchor.UpperRight, -24f, -92f, true),
+            new DisplayPreset("display.preset.cbpm", "display.tpl.cbpm", TextAnchor.UpperRight, -24f, -126f, true),
+            new DisplayPreset("display.preset.kps", "display.tpl.kps", TextAnchor.UpperRight, -24f, -160f, true),
+            new DisplayPreset("display.preset.fps", "display.tpl.fps", TextAnchor.UpperRight, -24f, -194f, true),
+            new DisplayPreset("display.preset.tile", "display.tpl.tile", TextAnchor.UpperRight, -24f, -228f, false),
+            new DisplayPreset("display.preset.custom", null, TextAnchor.UpperLeft, 24f, -24f, false)
+        };
+
         public bool PresetsInitialized { get; set; }
         public bool OnlyInGame { get; set; } = true;
         public List<DisplayItem> Items { get; set; } = new List<DisplayItem>();
@@ -41,224 +94,15 @@ namespace BetterAdofai.Modules.Display
         public void ResetToDefaultPresets()
         {
             Items.Clear();
-            Items.Add(CreateProgressPreset());
-            Items.Add(CreateAccuracyPreset());
-            Items.Add(CreateXAccuracyPreset());
-            Items.Add(CreateTimePreset());
-            Items.Add(CreateBestPreset());
-            Items.Add(CreateTbpmPreset());
-            Items.Add(CreateCbpmPreset());
-            Items.Add(CreateKpsPreset());
-            Items.Add(CreateFpsPreset());
+            for (int i = 0; i < Presets.Length; i++)
+            {
+                if (Presets[i].IsDefault)
+                {
+                    Items.Add(Presets[i].CreateItem());
+                }
+            }
+
             PresetsInitialized = true;
-        }
-
-        public static DisplayItem CreateProgressPreset()
-        {
-            return new DisplayItem
-            {
-                Enabled = true,
-                Name = Loc.T("display.preset.progress"),
-                Template = Loc.T("display.tpl.progress"),
-                Anchor = TextAnchor.UpperLeft,
-                OffsetX = 24f,
-                OffsetY = -24f,
-                FontSize = 24,
-                ColorHex = "#FFFFFF",
-                Outline = true
-            };
-        }
-
-        public static DisplayItem CreateAccuracyPreset()
-        {
-            return new DisplayItem
-            {
-                Enabled = true,
-                Name = Loc.T("display.preset.acc"),
-                Template = Loc.T("display.tpl.acc"),
-                Anchor = TextAnchor.UpperLeft,
-                OffsetX = 24f,
-                OffsetY = -58f,
-                FontSize = 24,
-                ColorHex = "#FFFFFF",
-                Outline = true
-            };
-        }
-
-        public static DisplayItem CreateXAccuracyPreset()
-        {
-            return new DisplayItem
-            {
-                Enabled = true,
-                Name = Loc.T("display.preset.xacc"),
-                Template = Loc.T("display.tpl.xacc"),
-                Anchor = TextAnchor.UpperLeft,
-                OffsetX = 24f,
-                OffsetY = -92f,
-                FontSize = 24,
-                ColorHex = "#FFFFFF",
-                Outline = true
-            };
-        }
-
-        public static DisplayItem CreateTimePreset()
-        {
-            return new DisplayItem
-            {
-                Enabled = true,
-                Name = Loc.T("display.preset.time"),
-                Template = Loc.T("display.tpl.time"),
-                Anchor = TextAnchor.UpperLeft,
-                OffsetX = 24f,
-                OffsetY = -126f,
-                FontSize = 24,
-                ColorHex = "#FFFFFF",
-                Outline = true
-            };
-        }
-
-        public static DisplayItem CreateBestPreset()
-        {
-            return new DisplayItem
-            {
-                Enabled = true,
-                Name = Loc.T("display.preset.best"),
-                Template = Loc.T("display.tpl.best"),
-                Anchor = TextAnchor.UpperLeft,
-                OffsetX = 24f,
-                OffsetY = -160f,
-                FontSize = 24,
-                ColorHex = "#FFFFFF",
-                Outline = true
-            };
-        }
-
-        public static DisplayItem CreateAttemptPreset()
-        {
-            return new DisplayItem
-            {
-                Enabled = true,
-                Name = Loc.T("display.preset.attempt"),
-                Template = Loc.T("display.tpl.attempt"),
-                Anchor = TextAnchor.UpperRight,
-                OffsetX = -24f,
-                OffsetY = -24f,
-                FontSize = 24,
-                ColorHex = "#FFFFFF",
-                Outline = true
-            };
-        }
-
-        public static DisplayItem CreateFullAttemptPreset()
-        {
-            return new DisplayItem
-            {
-                Enabled = true,
-                Name = Loc.T("display.preset.full_attempt"),
-                Template = Loc.T("display.tpl.full_attempt"),
-                Anchor = TextAnchor.UpperRight,
-                OffsetX = -24f,
-                OffsetY = -58f,
-                FontSize = 24,
-                ColorHex = "#FFFFFF",
-                Outline = true
-            };
-        }
-
-        public static DisplayItem CreateTbpmPreset()
-        {
-            return new DisplayItem
-            {
-                Enabled = true,
-                Name = Loc.T("display.preset.tbpm"),
-                Template = Loc.T("display.tpl.tbpm"),
-                Anchor = TextAnchor.UpperRight,
-                OffsetX = -24f,
-                OffsetY = -92f,
-                FontSize = 24,
-                ColorHex = "#FFFFFF",
-                Outline = true
-            };
-        }
-
-        public static DisplayItem CreateCbpmPreset()
-        {
-            return new DisplayItem
-            {
-                Enabled = true,
-                Name = Loc.T("display.preset.cbpm"),
-                Template = Loc.T("display.tpl.cbpm"),
-                Anchor = TextAnchor.UpperRight,
-                OffsetX = -24f,
-                OffsetY = -126f,
-                FontSize = 24,
-                ColorHex = "#FFFFFF",
-                Outline = true
-            };
-        }
-
-        public static DisplayItem CreateKpsPreset()
-        {
-            return new DisplayItem
-            {
-                Enabled = true,
-                Name = Loc.T("display.preset.kps"),
-                Template = Loc.T("display.tpl.kps"),
-                Anchor = TextAnchor.UpperRight,
-                OffsetX = -24f,
-                OffsetY = -160f,
-                FontSize = 24,
-                ColorHex = "#FFFFFF",
-                Outline = true
-            };
-        }
-
-        public static DisplayItem CreateFpsPreset()
-        {
-            return new DisplayItem
-            {
-                Enabled = true,
-                Name = Loc.T("display.preset.fps"),
-                Template = Loc.T("display.tpl.fps"),
-                Anchor = TextAnchor.UpperRight,
-                OffsetX = -24f,
-                OffsetY = -194f,
-                FontSize = 24,
-                ColorHex = "#FFFFFF",
-                Outline = true
-            };
-        }
-
-        public static DisplayItem CreateTilePreset()
-        {
-            return new DisplayItem
-            {
-                Enabled = true,
-                Name = Loc.T("display.preset.tile"),
-                Template = Loc.T("display.tpl.tile"),
-                Anchor = TextAnchor.UpperRight,
-                OffsetX = -24f,
-                OffsetY = -228f,
-                FontSize = 24,
-                ColorHex = "#FFFFFF",
-                Outline = true
-            };
-        }
-
-        public static DisplayItem CreateCustomPreset()
-        {
-            return new DisplayItem
-            {
-                Enabled = true,
-                Name = Loc.T("display.preset.custom"),
-                Template = string.Empty,
-                Anchor = TextAnchor.UpperLeft,
-                OffsetX = 24f,
-                OffsetY = -24f,
-                FontSize = 24,
-                ColorHex = "#FFFFFF",
-                Outline = true
-            };
         }
     }
 }

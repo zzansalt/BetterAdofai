@@ -6,7 +6,6 @@ using HarmonyLib;
 using TMPro;
 using UnityEngine;
 using UnityEngine.UI;
-using UnityModManagerNet;
 
 namespace BetterAdofai.Modules.Display
 {
@@ -20,67 +19,75 @@ namespace BetterAdofai.Modules.Display
         }
     }
 
+    internal sealed class DisplayView
+    {
+        public DisplayItem Item;
+        public GameObject GameObject;
+        public RectTransform Rect;
+        public TextMeshProUGUI Text;
+        public Material CustomMaterial;
+        public Image EditBox;
+        public Image ResizeHandle;
+        public string LastText;
+    }
+
     public sealed class DisplayModule : ModModule<DisplaySettings>
     {
-        public static bool IsEditingOverlay { get; private set; }
+        private const int PresetFirstRowCount = 7;
+
+        private readonly struct AnchorMeta
+        {
+            public readonly TextAnchor Anchor;
+            public readonly Vector2 Vector;
+            public readonly TextAlignmentOptions TmpAlignment;
+            public readonly string LabelKey;
+
+            public AnchorMeta(TextAnchor anchor, float ax, float ay, TextAlignmentOptions tmpAlignment, string labelKey)
+            {
+                Anchor = anchor;
+                Vector = new Vector2(ax, ay);
+                TmpAlignment = tmpAlignment;
+                LabelKey = labelKey;
+            }
+        }
+
+        private static readonly AnchorMeta[] Anchors =
+        {
+            new AnchorMeta(TextAnchor.UpperLeft, 0f, 1f, TextAlignmentOptions.TopLeft, "display.anchor.ul"),
+            new AnchorMeta(TextAnchor.UpperCenter, 0.5f, 1f, TextAlignmentOptions.Top, "display.anchor.uc"),
+            new AnchorMeta(TextAnchor.UpperRight, 1f, 1f, TextAlignmentOptions.TopRight, "display.anchor.ur"),
+            new AnchorMeta(TextAnchor.MiddleLeft, 0f, 0.5f, TextAlignmentOptions.Left, "display.anchor.ml"),
+            new AnchorMeta(TextAnchor.MiddleCenter, 0.5f, 0.5f, TextAlignmentOptions.Center, "display.anchor.mc"),
+            new AnchorMeta(TextAnchor.MiddleRight, 1f, 0.5f, TextAlignmentOptions.Right, "display.anchor.mr"),
+            new AnchorMeta(TextAnchor.LowerLeft, 0f, 0f, TextAlignmentOptions.BottomLeft, "display.anchor.ll"),
+            new AnchorMeta(TextAnchor.LowerCenter, 0.5f, 0f, TextAlignmentOptions.Bottom, "display.anchor.lc"),
+            new AnchorMeta(TextAnchor.LowerRight, 1f, 0f, TextAlignmentOptions.BottomRight, "display.anchor.lr")
+        };
+
+        private static readonly string[] PlaceholderKeys =
+        {
+            "display.ph.progress",
+            "display.ph.acc",
+            "display.ph.time",
+            "display.ph.bpm",
+            "display.ph.perf",
+            "display.ph.decimals"
+        };
+
+        public static bool IsEditingOverlay { get; internal set; }
         public override string DisplayName => Loc.T("display.name");
         public override string Description => Loc.T("display.desc");
         public override ModuleCategory Category => ModuleCategory.Visual;
 
-        private static readonly TextAnchor[] AnchorChoices =
-        {
-            TextAnchor.UpperLeft,
-            TextAnchor.UpperCenter,
-            TextAnchor.UpperRight,
-            TextAnchor.MiddleLeft,
-            TextAnchor.MiddleCenter,
-            TextAnchor.MiddleRight,
-            TextAnchor.LowerLeft,
-            TextAnchor.LowerCenter,
-            TextAnchor.LowerRight
-        };
-
-        private sealed class DisplayView
-        {
-            public DisplayItem Item;
-            public GameObject GameObject;
-            public RectTransform Rect;
-            public TextMeshProUGUI Text;
-            public Material CustomMaterial;
-            public Image EditBox;
-            public Image ResizeHandle;
-            public string LastText;
-        }
-
-        private struct EditSnapshot
-        {
-            public Vector2 Offset;
-            public int FontSize;
-        }
-
         private readonly DisplayDataProvider _data = new DisplayDataProvider();
+        private readonly DisplayLayoutEditor _editor = new DisplayLayoutEditor();
         private readonly List<DisplayView> _views = new List<DisplayView>();
         private readonly HashSet<int> _expandedIndices = new HashSet<int>();
-        private readonly Dictionary<DisplayItem, EditSnapshot> _editBackupStates = new Dictionary<DisplayItem, EditSnapshot>();
 
         private bool _viewsDirty = true;
         private bool _showPlaceholders;
-        private bool _isEditingPositions;
-        private bool _wasUmmOpenBeforeEdit;
 
-        private GameObject _editOverlayObject;
-        private RectTransform _editSaveButtonRect;
-        private RectTransform _editCancelButtonRect;
-        private RectTransform _snapLineV;
-        private RectTransform _snapLineH;
-        private TextMeshProUGUI _editStatusText;
-        private DisplayView _draggingView;
-        private bool _isResizing;
-        private Vector2 _dragStartLocalMouse;
-        private Vector2 _dragStartOffset;
-        private int _dragStartFontSize;
-
-        public void InvalidateViews()
+        public override void OnFontChanged()
         {
             _viewsDirty = true;
         }
@@ -94,7 +101,7 @@ namespace BetterAdofai.Modules.Display
 
         public override void OnOverlayDestroy()
         {
-            ExitPositionEditMode(false);
+            _editor.Exit(false, OverlayRoot, _views, MarkViewsDirty);
             ClearViews();
         }
 
@@ -112,7 +119,7 @@ namespace BetterAdofai.Modules.Display
 
             _data.Update(deltaTime);
 
-            bool shouldShowOverlay = _isEditingPositions || !Settings.OnlyInGame || _data.IsInGame;
+            bool shouldShowOverlay = _editor.IsEditing || !Settings.OnlyInGame || _data.IsInGame;
             if (OverlayRoot.gameObject.activeSelf != shouldShowOverlay)
             {
                 OverlayRoot.gameObject.SetActive(shouldShowOverlay);
@@ -145,9 +152,9 @@ namespace BetterAdofai.Modules.Display
                 }
             }
 
-            if (_isEditingPositions)
+            if (_editor.IsEditing)
             {
-                UpdatePositionEditMode();
+                _editor.Update(OverlayRoot, _views, MarkViewsDirty);
             }
         }
 
@@ -168,16 +175,16 @@ namespace BetterAdofai.Modules.Display
 
             GUILayout.BeginHorizontal();
             if (GUILayout.Button(
-                _isEditingPositions ? Loc.T("display.edit_pos_close") : Loc.T("display.edit_pos_open"),
-                _isEditingPositions ? theme.ButtonOn : theme.Button))
+                _editor.IsEditing ? Loc.T("display.edit_pos_close") : Loc.T("display.edit_pos_open"),
+                _editor.IsEditing ? theme.ButtonOn : theme.Button))
             {
-                if (_isEditingPositions)
+                if (_editor.IsEditing)
                 {
-                    ExitPositionEditMode(true);
+                    _editor.Exit(true, OverlayRoot, _views, MarkViewsDirty);
                 }
                 else
                 {
-                    EnterPositionEditMode();
+                    _editor.Enter(OverlayRoot, Settings.Items, _views, FontManager.GetTmpFont(GetGlobalFontId()));
                 }
             }
 
@@ -201,12 +208,10 @@ namespace BetterAdofai.Modules.Display
             {
                 GUILayout.Space(4f);
                 GUILayout.BeginVertical(theme.ListContainer);
-                GUILayout.Label(Loc.T("display.ph.progress"), theme.RowDesc);
-                GUILayout.Label(Loc.T("display.ph.acc"), theme.RowDesc);
-                GUILayout.Label(Loc.T("display.ph.time"), theme.RowDesc);
-                GUILayout.Label(Loc.T("display.ph.bpm"), theme.RowDesc);
-                GUILayout.Label(Loc.T("display.ph.perf"), theme.RowDesc);
-                GUILayout.Label(Loc.T("display.ph.decimals"), theme.RowDesc);
+                for (int i = 0; i < PlaceholderKeys.Length; i++)
+                {
+                    GUILayout.Label(Loc.T(PlaceholderKeys[i]), theme.RowDesc);
+                }
                 GUILayout.EndVertical();
             }
             GUILayout.EndVertical();
@@ -215,33 +220,34 @@ namespace BetterAdofai.Modules.Display
             GUILayout.BeginVertical(theme.Section);
             GUILayout.Label(Loc.T("display.preset_add"), theme.RowName);
             GUILayout.Space(4f);
-
-            GUILayout.BeginHorizontal();
-            if (GUILayout.Button(Loc.T("display.preset.progress"), theme.Button)) AddItem(DisplaySettings.CreateProgressPreset());
-            if (GUILayout.Button(Loc.T("display.preset.acc"), theme.Button)) AddItem(DisplaySettings.CreateAccuracyPreset());
-            if (GUILayout.Button(Loc.T("display.preset.xacc"), theme.Button)) AddItem(DisplaySettings.CreateXAccuracyPreset());
-            if (GUILayout.Button(Loc.T("display.preset.time"), theme.Button)) AddItem(DisplaySettings.CreateTimePreset());
-            if (GUILayout.Button(Loc.T("display.preset.best"), theme.Button)) AddItem(DisplaySettings.CreateBestPreset());
-            if (GUILayout.Button(Loc.T("display.preset.attempt"), theme.Button)) AddItem(DisplaySettings.CreateAttemptPreset());
-            if (GUILayout.Button(Loc.T("display.preset.full_attempt"), theme.Button)) AddItem(DisplaySettings.CreateFullAttemptPreset());
-            GUILayout.FlexibleSpace();
-            GUILayout.EndHorizontal();
-
-            GUILayout.BeginHorizontal();
-            if (GUILayout.Button(Loc.T("display.preset.tbpm"), theme.Button)) AddItem(DisplaySettings.CreateTbpmPreset());
-            if (GUILayout.Button(Loc.T("display.preset.cbpm"), theme.Button)) AddItem(DisplaySettings.CreateCbpmPreset());
-            if (GUILayout.Button(Loc.T("display.preset.kps"), theme.Button)) AddItem(DisplaySettings.CreateKpsPreset());
-            if (GUILayout.Button(Loc.T("display.preset.fps"), theme.Button)) AddItem(DisplaySettings.CreateFpsPreset());
-            if (GUILayout.Button(Loc.T("display.preset.tile"), theme.Button)) AddItem(DisplaySettings.CreateTilePreset());
-            if (GUILayout.Button(Loc.T("display.preset.custom"), theme.Button)) AddItem(DisplaySettings.CreateCustomPreset());
-            GUILayout.FlexibleSpace();
-            GUILayout.EndHorizontal();
+            DrawPresetButtonRow(theme, 0, PresetFirstRowCount);
+            DrawPresetButtonRow(theme, PresetFirstRowCount, DisplaySettings.Presets.Length);
             GUILayout.EndVertical();
 
             // 상단 설정/프리셋 영역과 하단 추가된 항목 목록을 시각적으로 분리
             GUILayout.Box(GUIContent.none, theme.Divider, GUILayout.ExpandWidth(true));
             GUILayout.Label(Loc.F("display.items_header", Settings.Items.Count), theme.SectionLabel);
 
+            DrawItemsList(ui, theme);
+        }
+
+        private void DrawPresetButtonRow(SettingsTheme theme, int start, int endExclusive)
+        {
+            GUILayout.BeginHorizontal();
+            for (int i = start; i < endExclusive && i < DisplaySettings.Presets.Length; i++)
+            {
+                var preset = DisplaySettings.Presets[i];
+                if (GUILayout.Button(Loc.T(preset.NameKey), theme.Button))
+                {
+                    AddItem(preset.CreateItem());
+                }
+            }
+            GUILayout.FlexibleSpace();
+            GUILayout.EndHorizontal();
+        }
+
+        private void DrawItemsList(SettingsWindow ui, SettingsTheme theme)
+        {
             int removeIndex = -1;
             int moveFrom = -1;
             int moveTo = -1;
@@ -322,30 +328,24 @@ namespace BetterAdofai.Modules.Display
 
         private void DrawItemEditor(SettingsWindow ui, SettingsTheme theme, DisplayItem item)
         {
-            GUILayout.BeginHorizontal();
-            GUILayout.Label(Loc.T("display.item.name"), theme.RowName, GUILayout.Width(84f));
-            string name = GUILayout.TextField(item.Name ?? string.Empty, theme.InputField);
+            string name = DrawTextField(theme, Loc.T("display.item.name"), item.Name);
             if (name != item.Name)
             {
                 item.Name = name;
             }
-            GUILayout.EndHorizontal();
 
-            GUILayout.BeginHorizontal();
-            GUILayout.Label(Loc.T("display.item.template"), theme.RowName, GUILayout.Width(84f));
-            string template = GUILayout.TextField(item.Template ?? string.Empty, theme.InputField);
+            string template = DrawTextField(theme, Loc.T("display.item.template"), item.Template);
             if (template != item.Template)
             {
                 item.Template = template;
             }
-            GUILayout.EndHorizontal();
 
             GUILayout.BeginHorizontal();
             GUILayout.Label(Loc.T("display.item.anchor"), theme.RowName, GUILayout.Width(84f));
-            if (GUILayout.Button(GetAnchorLabel(item.Anchor), theme.Button, GUILayout.MinWidth(110f)))
+            int anchorIdx = FindAnchorIndex(item.Anchor);
+            if (GUILayout.Button(Loc.T(Anchors[anchorIdx].LabelKey), theme.Button, GUILayout.MinWidth(110f)))
             {
-                int idx = Array.IndexOf(AnchorChoices, item.Anchor);
-                item.Anchor = AnchorChoices[(idx + 1) % AnchorChoices.Length];
+                item.Anchor = Anchors[(anchorIdx + 1) % Anchors.Length].Anchor;
                 _viewsDirty = true;
             }
             GUILayout.FlexibleSpace();
@@ -410,6 +410,15 @@ namespace BetterAdofai.Modules.Display
             GUILayout.EndHorizontal();
         }
 
+        private static string DrawTextField(SettingsTheme theme, string label, string value)
+        {
+            GUILayout.BeginHorizontal();
+            GUILayout.Label(label, theme.RowName, GUILayout.Width(84f));
+            string result = GUILayout.TextField(value ?? string.Empty, theme.InputField);
+            GUILayout.EndHorizontal();
+            return result;
+        }
+
         private static float DrawFloatField(SettingsTheme theme, string label, float value, float min, float max)
         {
             GUILayout.BeginHorizontal();
@@ -422,18 +431,18 @@ namespace BetterAdofai.Modules.Display
             GUILayout.FlexibleSpace();
             GUILayout.EndHorizontal();
 
-            if (float.TryParse(input, out float parsed))
-            {
-                return parsed;
-            }
-
-            return slider;
+            return float.TryParse(input, out float parsed) ? parsed : slider;
         }
 
         private void AddItem(DisplayItem item)
         {
             Settings.Items.Add(item);
             _expandedIndices.Add(Settings.Items.Count - 1);
+            _viewsDirty = true;
+        }
+
+        private void MarkViewsDirty()
+        {
             _viewsDirty = true;
         }
 
@@ -457,21 +466,22 @@ namespace BetterAdofai.Modules.Display
             for (int i = 0; i < Settings.Items.Count; i++)
             {
                 var item = Settings.Items[i];
+                var meta = Anchors[FindAnchorIndex(item.Anchor)];
+
                 var go = new GameObject($"DisplayItem_{i}", typeof(RectTransform), typeof(TextMeshProUGUI));
                 go.transform.SetParent(OverlayRoot, false);
 
                 var rect = go.GetComponent<RectTransform>();
-                Vector2 anchor = GetAnchorVector(item.Anchor);
-                rect.anchorMin = anchor;
-                rect.anchorMax = anchor;
-                rect.pivot = anchor;
+                rect.anchorMin = meta.Vector;
+                rect.anchorMax = meta.Vector;
+                rect.pivot = meta.Vector;
                 rect.anchoredPosition = new Vector2(item.OffsetX, item.OffsetY);
                 rect.sizeDelta = new Vector2(960f, 120f);
 
                 var text = go.GetComponent<TextMeshProUGUI>();
                 text.font = globalFont;
                 text.fontSize = Mathf.Clamp(item.FontSize, 8, 128);
-                text.alignment = ToTmpAlignment(item.Anchor);
+                text.alignment = meta.TmpAlignment;
                 text.textWrappingMode = TextWrappingModes.NoWrap;
                 text.overflowMode = TextOverflowModes.Overflow;
                 text.raycastTarget = false;
@@ -493,582 +503,15 @@ namespace BetterAdofai.Modules.Display
                     LastText = initialText
                 };
 
-                if (_isEditingPositions)
+                if (_editor.IsEditing)
                 {
-                    AttachEditBox(view);
+                    _editor.AttachEditBox(view);
                 }
 
                 _views.Add(view);
             }
 
-            if (_isEditingPositions && _editOverlayObject != null)
-            {
-                _editOverlayObject.transform.SetAsFirstSibling();
-            }
-        }
-
-        private void EnterPositionEditMode()
-        {
-            if (_isEditingPositions || OverlayRoot == null)
-            {
-                return;
-            }
-
-            _editBackupStates.Clear();
-            for (int i = 0; i < Settings.Items.Count; i++)
-            {
-                var item = Settings.Items[i];
-                _editBackupStates[item] = new EditSnapshot
-                {
-                    Offset = new Vector2(item.OffsetX, item.OffsetY),
-                    FontSize = item.FontSize
-                };
-            }
-
-            _isEditingPositions = true;
-            IsEditingOverlay = true;
-            _draggingView = null;
-            _isResizing = false;
-            OverlayRoot.gameObject.SetActive(true);
-            SetOverlayRaycastBlocking(true);
-            CreateEditOverlayUI();
-
-            for (int i = 0; i < _views.Count; i++)
-            {
-                AttachEditBox(_views[i]);
-            }
-
-            // 편집 중 UMM 창이 클릭을 가로채지 않도록 숨기고 종료 시 복원합니다.
-            _wasUmmOpenBeforeEdit = UnityModManager.UI.Instance != null && UnityModManager.UI.Instance.Opened;
-            if (_wasUmmOpenBeforeEdit)
-            {
-                UnityModManager.UI.Instance.ToggleWindow(false);
-            }
-        }
-
-        private void ExitPositionEditMode(bool save)
-        {
-            if (!_isEditingPositions)
-            {
-                return;
-            }
-
-            if (!save)
-            {
-                foreach (var pair in _editBackupStates)
-                {
-                    pair.Key.OffsetX = pair.Value.Offset.x;
-                    pair.Key.OffsetY = pair.Value.Offset.y;
-                    pair.Key.FontSize = pair.Value.FontSize;
-                }
-            }
-            else
-            {
-                Main.Modules?.SaveAllSettings();
-            }
-
-            _editBackupStates.Clear();
-            _draggingView = null;
-            _isResizing = false;
-            _isEditingPositions = false;
-            IsEditingOverlay = false;
-            SetOverlayRaycastBlocking(false);
-
-            for (int i = 0; i < _views.Count; i++)
-            {
-                if (_views[i].EditBox != null)
-                {
-                    UnityEngine.Object.Destroy(_views[i].EditBox.gameObject);
-                    _views[i].EditBox = null;
-                    _views[i].ResizeHandle = null;
-                }
-            }
-
-            if (_editOverlayObject != null)
-            {
-                UnityEngine.Object.Destroy(_editOverlayObject);
-                _editOverlayObject = null;
-                _editSaveButtonRect = null;
-                _editCancelButtonRect = null;
-                _snapLineV = null;
-                _snapLineH = null;
-                _editStatusText = null;
-            }
-
-            _viewsDirty = true;
-
-            if (_wasUmmOpenBeforeEdit && UnityModManager.UI.Instance != null && !UnityModManager.UI.Instance.Opened)
-            {
-                _wasUmmOpenBeforeEdit = false;
-                UnityModManager.UI.Instance.ToggleWindow(true);
-            }
-        }
-
-        private void SetOverlayRaycastBlocking(bool enabled)
-        {
-            if (OverlayRoot == null)
-            {
-                return;
-            }
-
-            var raycaster = OverlayRoot.GetComponentInParent<GraphicRaycaster>();
-            if (raycaster != null)
-            {
-                raycaster.enabled = enabled;
-            }
-        }
-
-        private void CreateEditOverlayUI()
-        {
-            if (_editOverlayObject != null)
-            {
-                UnityEngine.Object.Destroy(_editOverlayObject);
-            }
-
-            TMP_FontAsset uiFont = FontManager.GetTmpFont(GetGlobalFontId());
-
-            _editOverlayObject = new GameObject("Display_PositionEditOverlay", typeof(RectTransform), typeof(Image));
-            _editOverlayObject.transform.SetParent(OverlayRoot, false);
-            _editOverlayObject.transform.SetAsFirstSibling();
-
-            var bgRect = _editOverlayObject.GetComponent<RectTransform>();
-            bgRect.anchorMin = Vector2.zero;
-            bgRect.anchorMax = Vector2.one;
-            bgRect.offsetMin = Vector2.zero;
-            bgRect.offsetMax = Vector2.zero;
-
-            var bgImage = _editOverlayObject.GetComponent<Image>();
-            bgImage.color = new Color(0f, 0f, 0f, 0.42f);
-            // 전체 화면 레이캐스트를 가로채 아래 게임 UI(버튼·메뉴)가 눌리지 않게 차단합니다.
-            bgImage.raycastTarget = true;
-
-            var bar = new GameObject("Toolbar", typeof(RectTransform), typeof(Image));
-            bar.transform.SetParent(_editOverlayObject.transform, false);
-            var barRect = bar.GetComponent<RectTransform>();
-            barRect.anchorMin = new Vector2(0.5f, 1f);
-            barRect.anchorMax = new Vector2(0.5f, 1f);
-            barRect.pivot = new Vector2(0.5f, 1f);
-            barRect.anchoredPosition = new Vector2(0f, -20f);
-            barRect.sizeDelta = new Vector2(940f, 56f);
-
-            var barImage = bar.GetComponent<Image>();
-            barImage.color = new Color(0.08f, 0.08f, 0.1f, 0.92f);
-            barImage.raycastTarget = true;
-
-            var labelObj = new GameObject("StatusLabel", typeof(RectTransform), typeof(TextMeshProUGUI));
-            labelObj.transform.SetParent(bar.transform, false);
-            var labelRect = labelObj.GetComponent<RectTransform>();
-            labelRect.anchorMin = new Vector2(0f, 0f);
-            labelRect.anchorMax = new Vector2(1f, 1f);
-            labelRect.offsetMin = new Vector2(18f, 0f);
-            labelRect.offsetMax = new Vector2(-252f, 0f);
-
-            _editStatusText = labelObj.GetComponent<TextMeshProUGUI>();
-            _editStatusText.font = uiFont;
-            _editStatusText.fontSize = 18;
-            _editStatusText.alignment = TextAlignmentOptions.MidlineLeft;
-            _editStatusText.textWrappingMode = TextWrappingModes.NoWrap;
-            _editStatusText.color = Color.white;
-            _editStatusText.raycastTarget = false;
-            _editStatusText.text = Loc.T("display.edit_hint");
-
-            _editSaveButtonRect = CreateToolbarButton(bar.transform, Loc.T("display.edit_save"), new Vector2(-114f, 0f), 128f,
-                new Color(0.18f, 0.56f, 0.34f, 1f), uiFont);
-            _editCancelButtonRect = CreateToolbarButton(bar.transform, Loc.T("display.edit_cancel"), new Vector2(-16f, 0f), 88f,
-                new Color(0.58f, 0.2f, 0.2f, 1f), uiFont);
-
-            _snapLineV = CreateSnapGuideLine(_editOverlayObject.transform, "SnapLineV", true);
-            _snapLineH = CreateSnapGuideLine(_editOverlayObject.transform, "SnapLineH", false);
-        }
-
-        private static RectTransform CreateSnapGuideLine(Transform parent, string name, bool vertical)
-        {
-            var lineObj = new GameObject(name, typeof(RectTransform), typeof(Image));
-            lineObj.transform.SetParent(parent, false);
-
-            var rect = lineObj.GetComponent<RectTransform>();
-            if (vertical)
-            {
-                rect.anchorMin = new Vector2(0.5f, 0f);
-                rect.anchorMax = new Vector2(0.5f, 1f);
-                rect.pivot = new Vector2(0.5f, 0.5f);
-                rect.sizeDelta = new Vector2(2f, 0f);
-            }
-            else
-            {
-                rect.anchorMin = new Vector2(0f, 0.5f);
-                rect.anchorMax = new Vector2(1f, 0.5f);
-                rect.pivot = new Vector2(0.5f, 0.5f);
-                rect.sizeDelta = new Vector2(0f, 2f);
-            }
-
-            rect.anchoredPosition = Vector2.zero;
-
-            var img = lineObj.GetComponent<Image>();
-            img.color = new Color(0.35f, 0.88f, 1f, 0.85f);
-            img.raycastTarget = false;
-
-            lineObj.SetActive(false);
-            return rect;
-        }
-
-        private static RectTransform CreateToolbarButton(Transform parent, string label, Vector2 anchoredPos, float width, Color bgColor, TMP_FontAsset font)
-        {
-            var btnObj = new GameObject($"Btn_{label}", typeof(RectTransform), typeof(Image));
-            btnObj.transform.SetParent(parent, false);
-            var rect = btnObj.GetComponent<RectTransform>();
-            rect.anchorMin = new Vector2(1f, 0.5f);
-            rect.anchorMax = new Vector2(1f, 0.5f);
-            rect.pivot = new Vector2(1f, 0.5f);
-            rect.anchoredPosition = anchoredPos;
-            rect.sizeDelta = new Vector2(width, 36f);
-
-            var img = btnObj.GetComponent<Image>();
-            img.color = bgColor;
-            img.raycastTarget = false;
-
-            var txtObj = new GameObject("Text", typeof(RectTransform), typeof(TextMeshProUGUI));
-            txtObj.transform.SetParent(btnObj.transform, false);
-            var txtRect = txtObj.GetComponent<RectTransform>();
-            txtRect.anchorMin = Vector2.zero;
-            txtRect.anchorMax = Vector2.one;
-            txtRect.offsetMin = Vector2.zero;
-            txtRect.offsetMax = Vector2.zero;
-
-            var txt = txtObj.GetComponent<TextMeshProUGUI>();
-            txt.font = font;
-            txt.fontSize = 16;
-            txt.alignment = TextAlignmentOptions.Center;
-            txt.textWrappingMode = TextWrappingModes.NoWrap;
-            txt.color = Color.white;
-            txt.raycastTarget = false;
-            txt.text = label;
-
-            return rect;
-        }
-
-        private void AttachEditBox(DisplayView view)
-        {
-            if (view.EditBox != null)
-            {
-                return;
-            }
-
-            var boxObj = new GameObject("EditBox", typeof(RectTransform), typeof(Image));
-            boxObj.transform.SetParent(view.Rect, false);
-            boxObj.transform.SetAsFirstSibling();
-
-            var boxRect = boxObj.GetComponent<RectTransform>();
-            Vector2 anchor = GetAnchorVector(view.Item.Anchor);
-            boxRect.anchorMin = anchor;
-            boxRect.anchorMax = anchor;
-            boxRect.pivot = anchor;
-            boxRect.anchoredPosition = Vector2.zero;
-            boxRect.sizeDelta = GetViewHitSize(view);
-
-            var img = boxObj.GetComponent<Image>();
-            img.color = new Color(0.25f, 0.6f, 1f, 0.25f);
-            img.raycastTarget = false;
-
-            var handleObj = new GameObject("ResizeHandle", typeof(RectTransform), typeof(Image));
-            handleObj.transform.SetParent(boxObj.transform, false);
-            var handleRect = handleObj.GetComponent<RectTransform>();
-            handleRect.anchorMin = new Vector2(1f, 0f);
-            handleRect.anchorMax = new Vector2(1f, 0f);
-            handleRect.pivot = new Vector2(1f, 0f);
-            handleRect.anchoredPosition = Vector2.zero;
-            handleRect.sizeDelta = new Vector2(18f, 18f);
-
-            var handleImg = handleObj.GetComponent<Image>();
-            handleImg.color = new Color(0.49f, 0.55f, 1f, 0.9f);
-            handleImg.raycastTarget = false;
-
-            view.EditBox = img;
-            view.ResizeHandle = handleImg;
-        }
-
-        private static Vector2 GetViewHitSize(DisplayView view)
-        {
-            float width = Mathf.Max(140f, view.Text.preferredWidth + 28f);
-            float height = Mathf.Max(40f, view.Text.preferredHeight + 16f);
-            return new Vector2(width, height);
-        }
-
-        private void UpdatePositionEditMode()
-        {
-            if (Input.GetKeyDown(KeyCode.Escape))
-            {
-                ExitPositionEditMode(true);
-                return;
-            }
-
-            for (int i = 0; i < _views.Count; i++)
-            {
-                var view = _views[i];
-                if (view.EditBox != null && view.GameObject.activeSelf)
-                {
-                    view.EditBox.rectTransform.sizeDelta = GetViewHitSize(view);
-                }
-            }
-
-            Vector2 screenPos = Input.mousePosition;
-
-            float scrollY = Input.mouseScrollDelta.y;
-            if (Mathf.Abs(scrollY) > 0.01f && _draggingView == null)
-            {
-                for (int i = _views.Count - 1; i >= 0; i--)
-                {
-                    var view = _views[i];
-                    if (!view.GameObject.activeSelf || view.EditBox == null)
-                    {
-                        continue;
-                    }
-
-                    if (RectTransformUtility.RectangleContainsScreenPoint(view.EditBox.rectTransform, screenPos, null))
-                    {
-                        int step = scrollY > 0f ? 2 : -2;
-                        ApplyItemFontSize(view, view.Item.FontSize + step);
-                        if (_editStatusText != null)
-                        {
-                            _editStatusText.text = Loc.F("display.edit_resizing", view.Item.Name, view.Item.FontSize);
-                        }
-                        break;
-                    }
-                }
-            }
-
-            if (Input.GetMouseButtonDown(0))
-            {
-                if (_editSaveButtonRect != null && RectTransformUtility.RectangleContainsScreenPoint(_editSaveButtonRect, screenPos, null))
-                {
-                    ExitPositionEditMode(true);
-                    return;
-                }
-
-                if (_editCancelButtonRect != null && RectTransformUtility.RectangleContainsScreenPoint(_editCancelButtonRect, screenPos, null))
-                {
-                    ExitPositionEditMode(false);
-                    return;
-                }
-
-                for (int i = _views.Count - 1; i >= 0; i--)
-                {
-                    var view = _views[i];
-                    if (!view.GameObject.activeSelf || view.EditBox == null)
-                    {
-                        continue;
-                    }
-
-                    if (view.ResizeHandle != null &&
-                        RectTransformUtility.RectangleContainsScreenPoint(view.ResizeHandle.rectTransform, screenPos, null))
-                    {
-                        _draggingView = view;
-                        _isResizing = true;
-                        RectTransformUtility.ScreenPointToLocalPointInRectangle(OverlayRoot, screenPos, null, out _dragStartLocalMouse);
-                        _dragStartFontSize = view.Item.FontSize;
-                        view.ResizeHandle.color = new Color(0.25f, 0.9f, 0.55f, 1f);
-                        view.EditBox.color = new Color(0.25f, 0.85f, 0.55f, 0.32f);
-                        break;
-                    }
-
-                    if (RectTransformUtility.RectangleContainsScreenPoint(view.EditBox.rectTransform, screenPos, null))
-                    {
-                        _draggingView = view;
-                        _isResizing = false;
-                        RectTransformUtility.ScreenPointToLocalPointInRectangle(OverlayRoot, screenPos, null, out _dragStartLocalMouse);
-                        _dragStartOffset = new Vector2(view.Item.OffsetX, view.Item.OffsetY);
-                        view.EditBox.color = new Color(0.25f, 0.85f, 0.55f, 0.42f);
-                        break;
-                    }
-                }
-            }
-
-            if (_draggingView != null && Input.GetMouseButton(0))
-            {
-                RectTransformUtility.ScreenPointToLocalPointInRectangle(OverlayRoot, screenPos, null, out Vector2 currentLocalMouse);
-                Vector2 delta = currentLocalMouse - _dragStartLocalMouse;
-
-                if (_isResizing)
-                {
-                    int nextSize = _dragStartFontSize + Mathf.RoundToInt((delta.x - delta.y) * 0.25f);
-                    ApplyItemFontSize(_draggingView, nextSize);
-
-                    if (_editStatusText != null)
-                    {
-                        _editStatusText.text = Loc.F("display.edit_resizing", _draggingView.Item.Name, _draggingView.Item.FontSize);
-                    }
-                }
-                else
-                {
-                    Vector2 newOffset = _dragStartOffset + delta;
-                    bool disableSnap = Input.GetKey(KeyCode.LeftAlt) || Input.GetKey(KeyCode.RightAlt);
-                    if (!disableSnap)
-                    {
-                        newOffset = ApplyAlignmentSnap(_draggingView, newOffset, out float? snappedX, out float? snappedY);
-                        UpdateSnapGuideLines(snappedX, snappedY);
-                    }
-                    else
-                    {
-                        UpdateSnapGuideLines(null, null);
-                    }
-
-                    _draggingView.Item.OffsetX = Mathf.Round(newOffset.x);
-                    _draggingView.Item.OffsetY = Mathf.Round(newOffset.y);
-                    _draggingView.Rect.anchoredPosition = new Vector2(_draggingView.Item.OffsetX, _draggingView.Item.OffsetY);
-
-                    if (_editStatusText != null)
-                    {
-                        _editStatusText.text = Loc.F("display.edit_moving", _draggingView.Item.Name, _draggingView.Item.OffsetX, _draggingView.Item.OffsetY);
-                    }
-                }
-            }
-
-            if (_draggingView != null && Input.GetMouseButtonUp(0))
-            {
-                if (_draggingView.EditBox != null)
-                {
-                    _draggingView.EditBox.color = new Color(0.25f, 0.6f, 1f, 0.25f);
-                }
-
-                if (_draggingView.ResizeHandle != null)
-                {
-                    _draggingView.ResizeHandle.color = new Color(0.49f, 0.55f, 1f, 0.9f);
-                }
-
-                UpdateSnapGuideLines(null, null);
-                _draggingView = null;
-                _isResizing = false;
-                if (_editStatusText != null)
-                {
-                    _editStatusText.text = Loc.T("display.edit_hint");
-                }
-            }
-        }
-
-        private Vector2 ApplyAlignmentSnap(DisplayView moving, Vector2 candidateOffset, out float? snappedX, out float? snappedY)
-        {
-            const float snapThreshold = 10f;
-            snappedX = null;
-            snappedY = null;
-
-            Rect movingRect = GetLocalBounds(moving, candidateOffset);
-            float[] movingXs = { movingRect.xMin, movingRect.center.x, movingRect.xMax };
-            float[] movingYs = { movingRect.yMin, movingRect.center.y, movingRect.yMax };
-
-            float bestDx = snapThreshold + 1f;
-            float bestDy = snapThreshold + 1f;
-            float bestSnapX = 0f;
-            float bestSnapY = 0f;
-
-            // 화면 정중앙 (X=0, Y=0) 스냅 후보
-            CheckSnapAxis(movingXs, 0f, ref bestDx, ref bestSnapX, ref snappedX);
-            CheckSnapAxis(movingYs, 0f, ref bestDy, ref bestSnapY, ref snappedY);
-
-            // 다른 활성 항목들의 좌/중앙/우 및 상/중앙/하 스냅 후보
-            for (int i = 0; i < _views.Count; i++)
-            {
-                var other = _views[i];
-                if (other == moving || !other.GameObject.activeSelf)
-                {
-                    continue;
-                }
-
-                Rect otherRect = GetLocalBounds(other, new Vector2(other.Item.OffsetX, other.Item.OffsetY));
-                CheckSnapAxis(movingXs, otherRect.xMin, ref bestDx, ref bestSnapX, ref snappedX);
-                CheckSnapAxis(movingXs, otherRect.center.x, ref bestDx, ref bestSnapX, ref snappedX);
-                CheckSnapAxis(movingXs, otherRect.xMax, ref bestDx, ref bestSnapX, ref snappedX);
-
-                CheckSnapAxis(movingYs, otherRect.yMin, ref bestDy, ref bestSnapY, ref snappedY);
-                CheckSnapAxis(movingYs, otherRect.center.y, ref bestDy, ref bestSnapY, ref snappedY);
-                CheckSnapAxis(movingYs, otherRect.yMax, ref bestDy, ref bestSnapY, ref snappedY);
-            }
-
-            if (snappedX.HasValue)
-            {
-                candidateOffset.x += bestDx;
-            }
-
-            if (snappedY.HasValue)
-            {
-                candidateOffset.y += bestDy;
-            }
-
-            return candidateOffset;
-        }
-
-        private static void CheckSnapAxis(float[] movingPoints, float target, ref float bestDelta, ref float bestTarget, ref float? snappedTarget)
-        {
-            for (int i = 0; i < movingPoints.Length; i++)
-            {
-                float delta = target - movingPoints[i];
-                if (Mathf.Abs(delta) < Mathf.Abs(bestDelta))
-                {
-                    bestDelta = delta;
-                    bestTarget = target;
-                    snappedTarget = target;
-                }
-            }
-        }
-
-        private Rect GetLocalBounds(DisplayView view, Vector2 offset)
-        {
-            Rect canvasRect = OverlayRoot.rect;
-            Vector2 anchor = GetAnchorVector(view.Item.Anchor);
-            Vector2 size = GetViewHitSize(view);
-
-            float pivotX = canvasRect.xMin + canvasRect.width * anchor.x + offset.x;
-            float pivotY = canvasRect.yMin + canvasRect.height * anchor.y + offset.y;
-
-            float left = pivotX - size.x * anchor.x;
-            float bottom = pivotY - size.y * anchor.y;
-            return new Rect(left, bottom, size.x, size.y);
-        }
-
-        private void UpdateSnapGuideLines(float? x, float? y)
-        {
-            if (_snapLineV != null)
-            {
-                bool showV = x.HasValue;
-                if (_snapLineV.gameObject.activeSelf != showV)
-                {
-                    _snapLineV.gameObject.SetActive(showV);
-                }
-
-                if (showV)
-                {
-                    _snapLineV.anchoredPosition = new Vector2(x.Value, 0f);
-                }
-            }
-
-            if (_snapLineH != null)
-            {
-                bool showH = y.HasValue;
-                if (_snapLineH.gameObject.activeSelf != showH)
-                {
-                    _snapLineH.gameObject.SetActive(showH);
-                }
-
-                if (showH)
-                {
-                    _snapLineH.anchoredPosition = new Vector2(0f, y.Value);
-                }
-            }
-        }
-
-        private static void ApplyItemFontSize(DisplayView view, int size)
-        {
-            int clamped = Mathf.Clamp(size, 10, 128);
-            if (view.Item.FontSize == clamped && Mathf.Approximately(view.Text.fontSize, clamped))
-            {
-                return;
-            }
-
-            view.Item.FontSize = clamped;
-            view.Text.fontSize = clamped;
-            if (view.EditBox != null)
-            {
-                view.EditBox.rectTransform.sizeDelta = GetViewHitSize(view);
-            }
+            _editor.OnViewsRebuilt();
         }
 
         private void ClearViews()
@@ -1123,65 +566,29 @@ namespace BetterAdofai.Modules.Display
             return mat;
         }
 
-        private static TextAlignmentOptions ToTmpAlignment(TextAnchor anchor)
-        {
-            switch (anchor)
-            {
-                case TextAnchor.UpperLeft: return TextAlignmentOptions.TopLeft;
-                case TextAnchor.UpperCenter: return TextAlignmentOptions.Top;
-                case TextAnchor.UpperRight: return TextAlignmentOptions.TopRight;
-                case TextAnchor.MiddleLeft: return TextAlignmentOptions.Left;
-                case TextAnchor.MiddleCenter: return TextAlignmentOptions.Center;
-                case TextAnchor.MiddleRight: return TextAlignmentOptions.Right;
-                case TextAnchor.LowerLeft: return TextAlignmentOptions.BottomLeft;
-                case TextAnchor.LowerCenter: return TextAlignmentOptions.Bottom;
-                case TextAnchor.LowerRight: return TextAlignmentOptions.BottomRight;
-                default: return TextAlignmentOptions.TopLeft;
-            }
-        }
-
         private static Color ParseColor(string hex)
         {
-            if (!string.IsNullOrWhiteSpace(hex) && ColorUtility.TryParseHtmlString(hex, out Color color))
-            {
-                return color;
-            }
-
-            return Color.white;
+            return !string.IsNullOrWhiteSpace(hex) && ColorUtility.TryParseHtmlString(hex, out Color color)
+                ? color
+                : Color.white;
         }
 
-        private static Vector2 GetAnchorVector(TextAnchor anchor)
+        internal static Vector2 GetAnchorVector(TextAnchor anchor)
         {
-            switch (anchor)
-            {
-                case TextAnchor.UpperLeft: return new Vector2(0f, 1f);
-                case TextAnchor.UpperCenter: return new Vector2(0.5f, 1f);
-                case TextAnchor.UpperRight: return new Vector2(1f, 1f);
-                case TextAnchor.MiddleLeft: return new Vector2(0f, 0.5f);
-                case TextAnchor.MiddleCenter: return new Vector2(0.5f, 0.5f);
-                case TextAnchor.MiddleRight: return new Vector2(1f, 0.5f);
-                case TextAnchor.LowerLeft: return new Vector2(0f, 0f);
-                case TextAnchor.LowerCenter: return new Vector2(0.5f, 0f);
-                case TextAnchor.LowerRight: return new Vector2(1f, 0f);
-                default: return new Vector2(0f, 1f);
-            }
+            return Anchors[FindAnchorIndex(anchor)].Vector;
         }
 
-        private static string GetAnchorLabel(TextAnchor anchor)
+        private static int FindAnchorIndex(TextAnchor anchor)
         {
-            switch (anchor)
+            for (int i = 0; i < Anchors.Length; i++)
             {
-                case TextAnchor.UpperLeft: return Loc.T("display.anchor.ul");
-                case TextAnchor.UpperCenter: return Loc.T("display.anchor.uc");
-                case TextAnchor.UpperRight: return Loc.T("display.anchor.ur");
-                case TextAnchor.MiddleLeft: return Loc.T("display.anchor.ml");
-                case TextAnchor.MiddleCenter: return Loc.T("display.anchor.mc");
-                case TextAnchor.MiddleRight: return Loc.T("display.anchor.mr");
-                case TextAnchor.LowerLeft: return Loc.T("display.anchor.ll");
-                case TextAnchor.LowerCenter: return Loc.T("display.anchor.lc");
-                case TextAnchor.LowerRight: return Loc.T("display.anchor.lr");
-                default: return anchor.ToString();
+                if (Anchors[i].Anchor == anchor)
+                {
+                    return i;
+                }
             }
+
+            return 0;
         }
     }
 }

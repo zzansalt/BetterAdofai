@@ -29,6 +29,7 @@ namespace BetterAdofai.Core
         public virtual void OnDisable() { }
         public virtual void OnUpdate(float deltaTime) { }
         public virtual void OnFixedUpdate(float deltaTime) { }
+        public virtual void OnFontChanged() { }
 
         /// <summary>
         /// UMM 설정창(IMGUI) 내부에 모듈 설정을 그립니다.

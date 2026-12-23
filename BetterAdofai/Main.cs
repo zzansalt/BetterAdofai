@@ -64,10 +64,7 @@ namespace BetterAdofai
 
             for (int i = 0; i < Modules.Modules.Count; i++)
             {
-                if (Modules.Modules[i] is Modules.Display.DisplayModule display)
-                {
-                    display.InvalidateViews();
-                }
+                Modules.Modules[i].OnFontChanged();
             }
         }
 

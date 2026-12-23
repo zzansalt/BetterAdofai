@@ -109,6 +109,7 @@
         <Compile Include="Core\SettingsStore.cs"/>
         <Compile Include="Main.cs"/>
         <Compile Include="Modules\Display\DisplayDataProvider.cs"/>
+        <Compile Include="Modules\Display\DisplayLayoutEditor.cs"/>
         <Compile Include="Modules\Display\DisplayModule.cs"/>
         <Compile Include="Modules\Display\DisplaySettings.cs"/>
         <Compile Include="Properties\AssemblyInfo.cs"/>
