@@ -17,7 +17,10 @@ namespace BetterAdofai.UI
 
         public GUIStyle Title { get; private set; }
         public GUIStyle Section { get; private set; }
+        public GUIStyle ItemCard { get; private set; }
         public GUIStyle ListContainer { get; private set; }
+        public GUIStyle Divider { get; private set; }
+        public GUIStyle SectionLabel { get; private set; }
         public GUIStyle RowName { get; private set; }
         public GUIStyle RowDesc { get; private set; }
         public GUIStyle Value { get; private set; }
@@ -28,6 +31,7 @@ namespace BetterAdofai.UI
         public GUIStyle SegOn { get; private set; }
         public GUIStyle SegOff { get; private set; }
         public GUIStyle Button { get; private set; }
+        public GUIStyle ButtonOn { get; private set; }
         public GUIStyle ListOn { get; private set; }
         public GUIStyle ListOff { get; private set; }
         public GUIStyle InputField { get; private set; }
@@ -52,7 +56,9 @@ namespace BetterAdofai.UI
             Color onAccentText = luminance > 0.6f ? new Color(0.08f, 0.08f, 0.10f, 1f) : Color.white;
 
             Color panelBg = new Color(0.11f, 0.115f, 0.13f, 1f);
+            Color itemCardBg = new Color(0.145f, 0.15f, 0.175f, 1f);
             Color insetBg = new Color(0.08f, 0.085f, 0.10f, 1f);
+            Color dividerColor = new Color(1f, 1f, 1f, 0.10f);
             Color controlBg = new Color(0.20f, 0.21f, 0.24f, 1f);
             Color listRowBg = new Color(0.16f, 0.165f, 0.19f, 1f);
             Color textPrimary = new Color(0.92f, 0.93f, 0.95f, 1f);
@@ -68,8 +74,26 @@ namespace BetterAdofai.UI
             Title.normal.textColor = accent;
 
             Section = MakeBoxStyle(panelBg, 8, 12, 10);
-            ListContainer = MakeBoxStyle(insetBg, 8, 6, 6);
-            ListContainer.margin = new RectOffset(0, 0, 4, 0);
+            ItemCard = MakeBoxStyle(itemCardBg, 7, 12, 8);
+            ItemCard.margin = new RectOffset(2, 2, 3, 3);
+            ListContainer = MakeBoxStyle(insetBg, 8, 8, 8);
+            ListContainer.margin = new RectOffset(4, 4, 4, 4);
+
+            Divider = new GUIStyle
+            {
+                normal = { background = MakeSolidTexture(dividerColor) },
+                fixedHeight = 1f,
+                margin = new RectOffset(6, 6, 10, 8)
+            };
+
+            SectionLabel = new GUIStyle(GUI.skin.label)
+            {
+                fontSize = Mathf.Max(11, clampedSize - 1),
+                fontStyle = FontStyle.Normal,
+                alignment = TextAnchor.MiddleLeft,
+                padding = new RectOffset(6, 6, 0, 2)
+            };
+            SectionLabel.normal.textColor = accent;
 
             RowName = new GUIStyle(GUI.skin.label)
             {
@@ -96,25 +120,25 @@ namespace BetterAdofai.UI
             Value.normal.textColor = textPrimary;
 
             int btnSize = Mathf.Max(11, clampedSize - 1);
-            TabOn = MakeButtonStyle(accent, onAccentText, 8, 96, btnSize);
-            TabOff = MakeButtonStyle(controlBg, textPrimary, 8, 96, btnSize);
+            // 고정 폭(fixedWidth)을 두지 않고 패딩으로 여백을 주어 언어나 폰트 크기가 바뀌어도 글자가 잘리지 않게 합니다.
+            TabOn = MakeButtonStyle(accent, onAccentText, 8, 0, btnSize, 18, 6);
+            TabOff = MakeButtonStyle(controlBg, textPrimary, 8, 0, btnSize, 18, 6);
 
-            PillOn = MakeButtonStyle(accent, onAccentText, 12, 64, btnSize);
-            PillOff = MakeButtonStyle(controlBg, textOff, 12, 64, btnSize);
+            PillOn = MakeButtonStyle(accent, onAccentText, 12, 0, btnSize, 16, 6);
+            PillOff = MakeButtonStyle(controlBg, textOff, 12, 0, btnSize, 16, 6);
 
-            SegOn = MakeButtonStyle(accent, onAccentText, 10, 92, btnSize);
-            SegOff = MakeButtonStyle(controlBg, textOff, 10, 92, btnSize);
+            SegOn = MakeButtonStyle(accent, onAccentText, 10, 0, btnSize, 14, 6);
+            SegOff = MakeButtonStyle(controlBg, textOff, 10, 0, btnSize, 14, 6);
 
-            Button = MakeButtonStyle(controlBg, textPrimary, 8, 0, btnSize);
+            Button = MakeButtonStyle(controlBg, textPrimary, 8, 0, btnSize, 14, 6);
+            ButtonOn = MakeButtonStyle(accent, onAccentText, 8, 0, btnSize, 14, 6);
 
             int listFontSize = clampedSize + 1;
-            ListOn = MakeButtonStyle(accent, onAccentText, 6, 0, listFontSize);
+            ListOn = MakeButtonStyle(accent, onAccentText, 6, 0, listFontSize, 12, 7);
             ListOn.alignment = TextAnchor.MiddleCenter;
-            ListOn.padding = new RectOffset(12, 12, 7, 7);
 
-            ListOff = MakeButtonStyle(listRowBg, textPrimary, 6, 0, listFontSize);
+            ListOff = MakeButtonStyle(listRowBg, textPrimary, 6, 0, listFontSize, 12, 7);
             ListOff.alignment = TextAnchor.MiddleCenter;
-            ListOff.padding = new RectOffset(12, 12, 7, 7);
 
             InputField = new GUIStyle(GUI.skin.textField)
             {
@@ -150,9 +174,9 @@ namespace BetterAdofai.UI
             {
                 GUIStyle[] allStyles =
                 {
-                    Title, RowName, RowDesc, Value,
+                    Title, SectionLabel, RowName, RowDesc, Value,
                     TabOn, TabOff, PillOn, PillOff, SegOn, SegOff,
-                    Button, ListOn, ListOff, InputPlaceholder
+                    Button, ButtonOn, ListOn, ListOff, InputPlaceholder
                 };
 
                 for (int i = 0; i < allStyles.Length; i++)
@@ -193,7 +217,7 @@ namespace BetterAdofai.UI
             return s;
         }
 
-        private GUIStyle MakeButtonStyle(Color bg, Color fg, int radius, int fixedWidth, int fontSize)
+        private GUIStyle MakeButtonStyle(Color bg, Color fg, int radius, int fixedWidth, int fontSize, int padX, int padY)
         {
             var hoverBg = new Color(
                 Mathf.Min(1f, bg.r + 0.06f),
@@ -212,10 +236,24 @@ namespace BetterAdofai.UI
             s.alignment = TextAnchor.MiddleCenter;
             s.fontStyle = FontStyle.Normal;
             s.fontSize = fontSize;
-            s.padding = new RectOffset(12, 12, 6, 6);
+            s.padding = new RectOffset(padX, padX, padY, padY);
             s.margin = new RectOffset(2, 2, 2, 2);
             s.fixedWidth = fixedWidth;
             return s;
+        }
+
+        private Texture2D MakeSolidTexture(Color color)
+        {
+            var tex = new Texture2D(1, 1, TextureFormat.RGBA32, false)
+            {
+                wrapMode = TextureWrapMode.Clamp,
+                filterMode = FilterMode.Point,
+                hideFlags = HideFlags.HideAndDontSave
+            };
+            tex.SetPixel(0, 0, color);
+            tex.Apply(false, true);
+            _textures.Add(tex);
+            return tex;
         }
 
         private Texture2D MakeRoundedTexture(Color color, int radius)
