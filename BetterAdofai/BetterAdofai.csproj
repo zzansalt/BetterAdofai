@@ -117,7 +117,8 @@
         <Compile Include="UI\SettingsWindow.cs"/>
     </ItemGroup>
     <ItemGroup>
-        <None Include="Info.json">
+        <None Include="..\Info.json">
+            <Link>Info.json</Link>
             <CopyToOutputDirectory>PreserveNewest</CopyToOutputDirectory>
         </None>
         <None Include="Font\Cafe24Ssurround-v2.0.ttf">
@@ -146,7 +147,7 @@
         <MakeDir Directories="D:\SteamLibrary\steamapps\common\A Dance of Fire and Ice\Mods\$(AssemblyName)" />
         <MakeDir Directories="D:\SteamLibrary\steamapps\common\A Dance of Fire and Ice\Mods\$(AssemblyName)\Font" />
         <MakeDir Directories="D:\SteamLibrary\steamapps\common\A Dance of Fire and Ice\Mods\$(AssemblyName)\Locales" />
-        <Copy SourceFiles="$(TargetPath);$(ProjectDir)Info.json" DestinationFolder="D:\SteamLibrary\steamapps\common\A Dance of Fire and Ice\Mods\$(AssemblyName)" SkipUnchangedFiles="true" />
+        <Copy SourceFiles="$(TargetPath);$(ProjectDir)..\Info.json" DestinationFolder="D:\SteamLibrary\steamapps\common\A Dance of Fire and Ice\Mods\$(AssemblyName)" SkipUnchangedFiles="true" />
         <Copy SourceFiles="$(ProjectDir)Font\Cafe24Ssurround-v2.0.ttf;$(ProjectDir)Font\OFL-Cafe24Ssurround.txt" DestinationFolder="D:\SteamLibrary\steamapps\common\A Dance of Fire and Ice\Mods\$(AssemblyName)\Font" SkipUnchangedFiles="true" />
         <Copy SourceFiles="@(LocaleFiles)" DestinationFolder="D:\SteamLibrary\steamapps\common\A Dance of Fire and Ice\Mods\$(AssemblyName)\Locales" SkipUnchangedFiles="true" />
     </Target>
