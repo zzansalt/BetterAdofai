@@ -4,7 +4,6 @@ using System.Linq;
 using System.Reflection;
 using BetterAdofai.UI;
 using HarmonyLib;
-using UnityEngine;
 using UnityModManagerNet;
 
 namespace BetterAdofai.Core
@@ -18,7 +17,6 @@ namespace BetterAdofai.Core
 
         private readonly List<ModModule> _modules = new List<ModModule>();
         private readonly HashSet<ModModule> _activeModules = new HashSet<ModModule>();
-        private readonly Dictionary<ModModule, bool> _expandedModules = new Dictionary<ModModule, bool>();
         private readonly Dictionary<Type, List<Type>> _patchMap = new Dictionary<Type, List<Type>>();
         private readonly Dictionary<string, Harmony> _harmonies = new Dictionary<string, Harmony>();
 
@@ -184,81 +182,6 @@ namespace BetterAdofai.Core
                     _logger.Error($"[{module.Id}] OnFixedUpdate error: {ex.Message}");
                 }
             }
-        }
-
-        public void OnGUI()
-        {
-            if (_modules.Count == 0)
-            {
-                GUILayout.Label("등록된 모듈이 없습니다.");
-                return;
-            }
-
-            ModuleCategory? currentCategory = null;
-
-            foreach (var module in _modules)
-            {
-                if (currentCategory != module.Category)
-                {
-                    if (currentCategory.HasValue)
-                    {
-                        GUILayout.Space(8f);
-                    }
-
-                    currentCategory = module.Category;
-                    GUILayout.Label($"<b>[{currentCategory}]</b>");
-                }
-
-                DrawModuleSection(module);
-            }
-        }
-
-        private void DrawModuleSection(ModModule module)
-        {
-            _expandedModules.TryGetValue(module, out bool expanded);
-
-            GUILayout.BeginHorizontal();
-            bool newEnabled = GUILayout.Toggle(module.IsEnabled, string.Empty, GUILayout.Width(20f));
-            if (newEnabled != module.IsEnabled)
-            {
-                SetModuleEnabled(module, newEnabled);
-            }
-
-            string arrow = expanded ? "▼" : "▶";
-            if (GUILayout.Button($"{arrow} {module.DisplayName}", GUI.skin.label, GUILayout.ExpandWidth(true)))
-            {
-                expanded = !expanded;
-                _expandedModules[module] = expanded;
-            }
-            GUILayout.EndHorizontal();
-
-            if (!expanded)
-            {
-                return;
-            }
-
-            GUILayout.BeginHorizontal();
-            GUILayout.Space(24f);
-            GUILayout.BeginVertical();
-
-            if (!string.IsNullOrEmpty(module.Description))
-            {
-                GUILayout.Label(module.Description);
-            }
-
-            try
-            {
-                module.OnSettingsGUI();
-            }
-            catch (Exception ex)
-            {
-                GUILayout.Label($"UI 오류: {ex.Message}");
-                _logger.Error($"[{module.Id}] OnSettingsGUI error: {ex}");
-            }
-
-            GUILayout.EndVertical();
-            GUILayout.EndHorizontal();
-            GUILayout.Space(4f);
         }
 
         private void ActivateModule(ModModule module)

@@ -107,13 +107,18 @@ namespace BetterAdofai.Core
             if (string.IsNullOrWhiteSpace(fontId) ||
                 string.Equals(fontId, DefaultFontId, StringComparison.OrdinalIgnoreCase) ||
                 string.Equals(fontId, "GameFont", StringComparison.OrdinalIgnoreCase) ||
-                string.Equals(fontId, "Cafe24 Ssurround", StringComparison.OrdinalIgnoreCase) ||
-                string.Equals(fontId, "Cafe24 Ssurround Bold", StringComparison.OrdinalIgnoreCase))
+                IsBundledAlias(fontId))
             {
                 return DefaultFontId;
             }
 
             return fontId.Trim();
+        }
+
+        private static bool IsBundledAlias(string name)
+        {
+            return string.Equals(name, "Cafe24 Ssurround", StringComparison.OrdinalIgnoreCase) ||
+                   string.Equals(name, "Cafe24 Ssurround Bold", StringComparison.OrdinalIgnoreCase);
         }
 
         public static string GetDisplayName(string fontId)
@@ -158,23 +163,10 @@ namespace BetterAdofai.Core
 
             foreach (string name in allValid)
             {
-                if (string.Equals(name, "Cafe24 Ssurround", StringComparison.OrdinalIgnoreCase) ||
-                    string.Equals(name, "Cafe24 Ssurround Bold", StringComparison.OrdinalIgnoreCase))
-                {
-                    continue;
-                }
-
-                if (HasBrokenStyleSuffix(name))
-                {
-                    continue;
-                }
-
-                if (IsRedundantWeightVariant(name, allValid))
-                {
-                    continue;
-                }
-
-                if (!CanTextCoreLoadRegularStyle(name))
+                if (IsBundledAlias(name) ||
+                    HasBrokenStyleSuffix(name) ||
+                    IsRedundantWeightVariant(name, allValid) ||
+                    !CanTextCoreLoadRegularStyle(name))
                 {
                     continue;
                 }
@@ -243,31 +235,12 @@ namespace BetterAdofai.Core
         {
             string id = NormalizeFontId(fontId);
 
-            if (id == DefaultFontId)
+            if (id != DefaultFontId)
             {
-                Font bundled = GetBundledDefaultFont();
-                if (bundled != null)
+                Font osFont = GetOrLoadOsFont(id, baseSize);
+                if (osFont != null)
                 {
-                    return bundled;
-                }
-            }
-            else if (IsFontInstalled(id))
-            {
-                if (FontCache.TryGetValue(id, out Font cached))
-                {
-                    if (cached != null)
-                    {
-                        return cached;
-                    }
-                }
-                else
-                {
-                    Font osFont = TryCreateOsFont(id, baseSize);
-                    FontCache[id] = osFont;
-                    if (osFont != null)
-                    {
-                        return osFont;
-                    }
+                    return osFont;
                 }
             }
 
@@ -286,17 +259,22 @@ namespace BetterAdofai.Core
                 return GetBundledDefaultFont() ?? GetSafeFallbackFont();
             }
 
-            if (FontCache.TryGetValue(id, out Font cached) && cached != null)
-            {
-                return cached;
-            }
+            return GetOrLoadOsFont(id, 16);
+        }
 
+        private static Font GetOrLoadOsFont(string id, int baseSize)
+        {
             if (!IsFontInstalled(id))
             {
                 return null;
             }
 
-            Font osFont = TryCreateOsFont(id, 16);
+            if (FontCache.TryGetValue(id, out Font cached))
+            {
+                return cached;
+            }
+
+            Font osFont = TryCreateOsFont(id, baseSize);
             FontCache[id] = osFont;
             return osFont;
         }
