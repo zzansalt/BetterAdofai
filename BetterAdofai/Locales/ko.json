@@ -80,7 +80,7 @@
     "display.ph.time": "시간: {time} (0:00), {time_ms} (0:00.00), {length}, {remain_time}",
     "display.ph.progress": "진행/기록: {progress}, {best}, {attempt}, {full_attempt}, {tile}, {tiles}, {remain}",
     "display.ph.acc": "정확도: {acc} (일반), {xacc} (절대 정확도)",
-    "display.ph.bpm": "BPM/속도: {bpm} (곡), {tbpm} ({tilebpm}, 타일 BPM), {cbpm} (체감 BPM), {speed}",
+    "display.ph.bpm": "BPM/속도: {bpm} (곡), {tbpm} (타일 BPM), {cbpm} (체감 BPM), {speed}",
     "display.ph.perf": "성능/입력: {kps}, {fps}",
     "display.ph.decimals": "소수점: {이름..자리수} (0~5자리, 예: {progress..2}, {kps..2}, {tbpm..0})",
     "display.items_header": "추가된 항목 ({0})",
