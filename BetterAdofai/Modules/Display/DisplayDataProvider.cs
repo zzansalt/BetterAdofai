@@ -1,5 +1,6 @@
 using System;
 using System.Collections.Generic;
+using System.Globalization;
 using System.Text;
 using UnityEngine;
 
@@ -72,7 +73,9 @@ namespace BetterAdofai.Modules.Display
         public float SpeedMultiplier { get; private set; } = 1f;
 
         public int Kps { get; private set; }
+        public double KpsSmoothed { get; private set; }
         public int Fps { get; private set; }
+        public double FpsExact { get; private set; }
         public float AccuracyPercent { get; private set; } = 100f;
         public float XAccuracyPercent { get; private set; } = 100f;
 
@@ -82,10 +85,11 @@ namespace BetterAdofai.Modules.Display
             if (dt > 0f && dt < 1f)
             {
                 _smoothedDeltaTime += (dt - _smoothedDeltaTime) * 0.1f;
-                Fps = Mathf.RoundToInt(1f / Mathf.Max(0.0001f, _smoothedDeltaTime));
+                FpsExact = 1d / Math.Max(0.0001d, _smoothedDeltaTime);
+                Fps = Mathf.RoundToInt((float)FpsExact);
             }
 
-            UpdateKps();
+            UpdateKps(dt);
 
             SpeedMultiplier = GCS.currentSpeedTrial > 0f ? GCS.currentSpeedTrial : 1f;
 
@@ -279,7 +283,7 @@ namespace BetterAdofai.Modules.Display
             return _buffer.ToString();
         }
 
-        private void UpdateKps()
+        private void UpdateKps(float dt)
         {
             float now = Time.unscaledTime;
 
@@ -301,6 +305,13 @@ namespace BetterAdofai.Modules.Display
             }
 
             Kps = _keyPressTimes.Count;
+
+            double alpha = dt > 0f && dt < 1f ? Math.Min(1d, dt * 10d) : 0.15d;
+            KpsSmoothed += (Kps - KpsSmoothed) * alpha;
+            if (Kps == 0 && KpsSmoothed < 0.005d)
+            {
+                KpsSmoothed = 0d;
+            }
         }
 
         private void UpdateLevelStats(scrConductor conductor)
@@ -499,7 +510,26 @@ namespace BetterAdofai.Modules.Display
 
         private bool TryResolveToken(string token, out string value)
         {
-            switch (token.Trim().ToLowerInvariant())
+            string trimmed = token.Trim();
+            int? decimals = null;
+            int dotIndex = trimmed.IndexOf("..", StringComparison.Ordinal);
+
+            if (dotIndex > 0)
+            {
+                string decPart = trimmed.Substring(dotIndex + 2).Trim();
+                if (int.TryParse(decPart, NumberStyles.Integer, CultureInfo.InvariantCulture, out int parsedDec))
+                {
+                    decimals = Mathf.Clamp(parsedDec, 0, 5);
+                    trimmed = trimmed.Substring(0, dotIndex).Trim();
+                }
+                else
+                {
+                    value = null;
+                    return false;
+                }
+            }
+
+            switch (trimmed.ToLowerInvariant())
             {
                 case "time":
                     value = FormatTime(SongTime, false);
@@ -514,62 +544,81 @@ namespace BetterAdofai.Modules.Display
                     value = FormatTime(RemainingTime, false);
                     return true;
                 case "tile":
-                    value = CurrentTile.ToString();
+                    value = CurrentTile.ToString(CultureInfo.InvariantCulture);
                     return true;
                 case "tiles":
                 case "total_tiles":
-                    value = TotalTiles.ToString();
+                    value = TotalTiles.ToString(CultureInfo.InvariantCulture);
                     return true;
                 case "remain":
                 case "remain_tiles":
-                    value = RemainingTiles.ToString();
+                    value = RemainingTiles.ToString(CultureInfo.InvariantCulture);
                     return true;
                 case "progress":
-                    value = ProgressPercent.ToString("0.0");
+                    value = FormatNumber(ProgressPercent, decimals, "0.0");
                     return true;
                 case "best":
                 case "best_progress":
-                    value = BestProgressPercent.ToString("0.0");
+                    value = FormatNumber(BestProgressPercent, decimals, "0.0");
                     return true;
                 case "attempt":
                 case "attempts":
-                    value = Attempt.ToString();
+                    value = Attempt.ToString(CultureInfo.InvariantCulture);
                     return true;
                 case "full_attempt":
                 case "full_attempts":
                 case "total_attempts":
-                    value = FullAttempt.ToString();
+                    value = FullAttempt.ToString(CultureInfo.InvariantCulture);
                     return true;
                 case "bpm":
-                    value = FormatBpm(SongBpm);
+                    value = FormatNumber(SongBpm, decimals, "0.##");
                     return true;
                 case "cbpm":
-                    value = FormatBpm(CurrentBpm);
+                    value = FormatNumber(CurrentBpm, decimals, "0.##");
                     return true;
                 case "tbpm":
                 case "tilebpm":
                 case "tile_bpm":
-                    value = FormatBpm(TileBpm);
+                    value = FormatNumber(TileBpm, decimals, "0.##");
                     return true;
                 case "speed":
-                    value = SpeedMultiplier.ToString("0.##");
+                    value = FormatNumber(SpeedMultiplier, decimals, "0.##");
                     return true;
                 case "kps":
-                    value = Kps.ToString();
+                    value = decimals.HasValue && decimals.Value > 0
+                        ? FormatNumber(KpsSmoothed, decimals, "0.00")
+                        : FormatNumber(Kps, decimals, "0");
                     return true;
                 case "fps":
-                    value = Fps.ToString();
+                    value = decimals.HasValue && decimals.Value > 0
+                        ? FormatNumber(FpsExact, decimals, "0.0")
+                        : FormatNumber(Fps, decimals, "0");
                     return true;
                 case "acc":
-                    value = AccuracyPercent.ToString("0.00");
+                    value = FormatNumber(AccuracyPercent, decimals, "0.00");
                     return true;
                 case "xacc":
-                    value = XAccuracyPercent.ToString("0.00");
+                    value = FormatNumber(XAccuracyPercent, decimals, "0.00");
                     return true;
                 default:
                     value = null;
                     return false;
             }
+        }
+
+        private static string FormatNumber(double number, int? decimals, string defaultFormat)
+        {
+            if (double.IsNaN(number) || double.IsInfinity(number))
+            {
+                number = 0d;
+            }
+
+            if (decimals.HasValue)
+            {
+                return Math.Round(number, decimals.Value).ToString("F" + decimals.Value, CultureInfo.InvariantCulture);
+            }
+
+            return Math.Round(number, 2).ToString(defaultFormat, CultureInfo.InvariantCulture);
         }
 
         private static KeyCode[] BuildTrackedKeys()
@@ -615,11 +664,6 @@ namespace BetterAdofai.Modules.Display
             if (centis < 0) centis = 0;
             if (centis > 99) centis = 99;
             return $"{minutes}:{secs:00}.{centis:00}";
-        }
-
-        private static string FormatBpm(double bpm)
-        {
-            return Math.Round(bpm, 2).ToString("0.##");
         }
     }
 }
