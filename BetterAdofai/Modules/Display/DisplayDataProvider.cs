@@ -97,16 +97,6 @@ namespace BetterAdofai.Modules.Display
 
             if (inGame && conductor != null)
             {
-                try
-                {
-                    double rawTime = conductor.songposition_minusi;
-                    SongTime = rawTime > 0d ? rawTime : 0d;
-                }
-                catch
-                {
-                    SongTime = 0d;
-                }
-
                 double length = 0d;
                 if (conductor.song != null && conductor.song.clip != null)
                 {
@@ -114,8 +104,63 @@ namespace BetterAdofai.Modules.Display
                 }
 
                 SongLength = length;
-                RemainingTime = length > 0d ? Math.Max(0d, length - SongTime) : 0d;
                 SongBpm = conductor.bpm;
+
+                bool isFrozen = ctrl != null && (
+                    ctrl.paused ||
+                    ctrl.audioPaused ||
+                    ctrl.currentState == States.Fail ||
+                    ctrl.currentState == States.Fail2 ||
+                    ctrl.currentState == States.Won);
+
+                if (!isFrozen)
+                {
+                    double nextTime = SongTime;
+                    if (conductor.song != null && conductor.song.clip != null && conductor.song.isPlaying)
+                    {
+                        nextTime = conductor.song.time;
+                    }
+                    else if (ctrl != null && (
+                        ctrl.currentState == States.Start ||
+                        ctrl.currentState == States.Countdown ||
+                        ctrl.currentState == States.Checkpoint))
+                    {
+                        if (ctrl.currentSeqID <= 0)
+                        {
+                            nextTime = 0d;
+                        }
+                        else
+                        {
+                            try
+                            {
+                                var floor = ctrl.currFloor;
+                                nextTime = floor != null && floor.entryTime > 0d ? floor.entryTime : 0d;
+                            }
+                            catch
+                            {
+                                nextTime = 0d;
+                            }
+                        }
+                    }
+                    else if (!conductor.hasSongStarted)
+                    {
+                        nextTime = 0d;
+                    }
+
+                    if (nextTime < 0d || double.IsNaN(nextTime) || double.IsInfinity(nextTime))
+                    {
+                        nextTime = 0d;
+                    }
+
+                    if (length > 0d && nextTime > length)
+                    {
+                        nextTime = length;
+                    }
+
+                    SongTime = nextTime;
+                }
+
+                RemainingTime = length > 0d ? Math.Max(0d, length - SongTime) : 0d;
             }
             else
             {
@@ -552,20 +597,24 @@ namespace BetterAdofai.Modules.Display
 
         private static string FormatTime(double seconds, bool includeCentiseconds)
         {
-            if (seconds < 0d) seconds = 0d;
+            if (seconds < 0d || double.IsNaN(seconds) || double.IsInfinity(seconds))
+            {
+                seconds = 0d;
+            }
+
             int totalSeconds = (int)seconds;
             int minutes = totalSeconds / 60;
             int secs = totalSeconds % 60;
 
             if (!includeCentiseconds)
             {
-                return $"{minutes:00}:{secs:00}";
+                return $"{minutes}:{secs:00}";
             }
 
             int centis = (int)((seconds - totalSeconds) * 100d);
             if (centis < 0) centis = 0;
             if (centis > 99) centis = 99;
-            return $"{minutes:00}:{secs:00}.{centis:00}";
+            return $"{minutes}:{secs:00}.{centis:00}";
         }
 
         private static string FormatBpm(double bpm)
