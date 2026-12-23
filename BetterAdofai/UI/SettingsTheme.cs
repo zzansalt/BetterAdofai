@@ -149,10 +149,23 @@ namespace BetterAdofai.UI
                 padding = new RectOffset(10, 10, 6, 6),
                 margin = new RectOffset(0, 4, 2, 2)
             };
-            Texture2D inputBg = MakeRoundedTexture(insetBg, 6);
-            Texture2D inputFocusBg = MakeRoundedTexture(new Color(0.11f, 0.12f, 0.15f, 1f), 6);
+            Texture2D inputBg = MakeBorderedRoundedTexture(
+                new Color(0.065f, 0.070f, 0.085f, 1f),
+                new Color(1f, 1f, 1f, 0.24f),
+                6,
+                1.2f);
+            Texture2D inputHoverBg = MakeBorderedRoundedTexture(
+                new Color(0.080f, 0.086f, 0.105f, 1f),
+                new Color(1f, 1f, 1f, 0.38f),
+                6,
+                1.2f);
+            Texture2D inputFocusBg = MakeBorderedRoundedTexture(
+                new Color(0.075f, 0.085f, 0.115f, 1f),
+                new Color(accent.r, accent.g, accent.b, 0.90f),
+                6,
+                1.5f);
             InputField.normal.background = inputBg;
-            InputField.hover.background = inputBg;
+            InputField.hover.background = inputHoverBg;
             InputField.focused.background = inputFocusBg;
             InputField.active.background = inputFocusBg;
             InputField.normal.textColor = textPrimary;
@@ -251,6 +264,48 @@ namespace BetterAdofai.UI
                 hideFlags = HideFlags.HideAndDontSave
             };
             tex.SetPixel(0, 0, color);
+            tex.Apply(false, true);
+            _textures.Add(tex);
+            return tex;
+        }
+
+        private Texture2D MakeBorderedRoundedTexture(Color fill, Color border, int radius, float borderWidth)
+        {
+            int size = radius * 2 + 8;
+            var tex = new Texture2D(size, size, TextureFormat.RGBA32, false)
+            {
+                wrapMode = TextureWrapMode.Clamp,
+                filterMode = FilterMode.Bilinear,
+                hideFlags = HideFlags.HideAndDontSave
+            };
+
+            var pixels = new Color32[size * size];
+            float half = (size - 1) * 0.5f;
+            float innerHalf = half - radius;
+
+            for (int y = 0; y < size; y++)
+            {
+                for (int x = 0; x < size; x++)
+                {
+                    float dx = Mathf.Max(Mathf.Abs(x - half) - innerHalf, 0f);
+                    float dy = Mathf.Max(Mathf.Abs(y - half) - innerHalf, 0f);
+                    float dist = Mathf.Sqrt(dx * dx + dy * dy) - radius;
+
+                    float outerCov = Mathf.Clamp01(0.5f - dist);
+                    if (outerCov <= 0f)
+                    {
+                        pixels[y * size + x] = new Color32(0, 0, 0, 0);
+                        continue;
+                    }
+
+                    float borderFactor = Mathf.Clamp01(dist + borderWidth + 0.5f);
+                    Color blended = Color.Lerp(fill, border, borderFactor * border.a);
+                    blended.a = Mathf.Lerp(fill.a, Mathf.Max(fill.a, border.a), borderFactor) * outerCov;
+                    pixels[y * size + x] = blended;
+                }
+            }
+
+            tex.SetPixels32(pixels);
             tex.Apply(false, true);
             _textures.Add(tex);
             return tex;
