@@ -247,10 +247,10 @@ namespace BetterAdofai.Modules.Display
             {
                 Enabled = true,
                 Name = "커스텀 텍스트",
-                Template = "진행률 {progress}% | 배속 {speed}x",
-                Anchor = TextAnchor.LowerLeft,
+                Template = string.Empty,
+                Anchor = TextAnchor.UpperLeft,
                 OffsetX = 24f,
-                OffsetY = 24f,
+                OffsetY = -24f,
                 FontSize = 24,
                 ColorHex = "#FFFFFF",
                 Outline = true
