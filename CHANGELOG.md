@@ -14,6 +14,7 @@
 
 - **폰트(Font) 지원 확장**
   - PC 시스템 및 사용자 설치(`HKCU`) 폰트 불러오기 지원
+  - Windows GDI 세션 폰트(`AddFontResource` 계열) 불러오기 및 적용 지원 (한글·영문명 표시/검색, 종료 시 임시 파일 자동 정리)
 
 ### Improved
 

@@ -14,6 +14,7 @@
 
 - **Extended Font Support**
   - Added loading for system and user-installed (`HKCU`) fonts on the PC
+  - Added support for Windows GDI session fonts (`AddFontResource`-based fonts) with Korean/English name display, search, and automatic temp-file cleanup on exit
 
 ### Improved
 
