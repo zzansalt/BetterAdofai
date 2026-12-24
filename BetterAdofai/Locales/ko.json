@@ -103,5 +103,9 @@
     "display.anchor.mr": "우측 중앙",
     "display.anchor.ll": "좌측 하단",
     "display.anchor.lc": "중앙 하단",
-    "display.anchor.lr": "우측 하단"
+    "display.anchor.lr": "우측 하단",
+    "gameplay.name": "게임플레이",
+    "gameplay.desc": "자동 재시작 등 게임플레이 편의 기능을 제공합니다",
+    "gameplay.auto_retry": "자동 재시작 (Auto Retry)",
+    "gameplay.auto_retry_desc": "실패 시 키 입력 없이 자동으로 레벨을 재시작합니다"
 }

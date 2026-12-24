@@ -103,5 +103,9 @@
     "display.anchor.mr": "Middle Right",
     "display.anchor.ll": "Bottom Left",
     "display.anchor.lc": "Bottom Center",
-    "display.anchor.lr": "Bottom Right"
+    "display.anchor.lr": "Bottom Right",
+    "gameplay.name": "Gameplay",
+    "gameplay.desc": "Adds gameplay quality-of-life features such as Auto Retry",
+    "gameplay.auto_retry": "Auto Retry",
+    "gameplay.auto_retry_desc": "Automatically restarts the level upon failing without pressing a key"
 }
