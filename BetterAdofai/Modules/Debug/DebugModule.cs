@@ -120,6 +120,7 @@ namespace BetterAdofai.Modules.Debug
         public override string DisplayName => Loc.T("debug.name");
         public override string Description => Loc.T("debug.desc");
         public override ModuleCategory Category => ModuleCategory.Debug;
+        public override bool AlwaysEnabled => true;
 
         public override void OnEnable()
         {
@@ -136,15 +137,18 @@ namespace BetterAdofai.Modules.Debug
             var ui = Main.SettingsUI;
             var theme = ui.Theme;
 
+            GUILayout.BeginVertical(theme.WarningBanner);
+            GUILayout.Label(Loc.T("debug.warning_title"), theme.WarningTitle);
+            GUILayout.Space(2f);
+            GUILayout.Label(Loc.T("debug.warning_desc"), theme.RowDesc);
+            GUILayout.EndVertical();
+
             GUILayout.BeginVertical(theme.Section);
             bool fixAcc = Settings.FixCheckpointAccuracy;
             if (ui.ToggleRow(Loc.T("debug.fix_checkpoint_acc"), Loc.T("debug.fix_checkpoint_acc_desc"), ref fixAcc))
             {
                 Settings.FixCheckpointAccuracy = fixAcc;
-                if (IsEnabled)
-                {
-                    IsCheckpointAccuracyFixActive = fixAcc;
-                }
+                IsCheckpointAccuracyFixActive = fixAcc;
             }
             GUILayout.EndVertical();
         }

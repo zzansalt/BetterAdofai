@@ -320,10 +320,13 @@ namespace BetterAdofai.UI
                 GUILayout.BeginVertical(_theme.Section);
                 BeginRow(module.DisplayName, module.Description);
 
-                bool nextEnabled = Pill(module.IsEnabled);
-                if (nextEnabled != module.IsEnabled)
+                if (!module.AlwaysEnabled)
                 {
-                    modules.SetModuleEnabled(module, nextEnabled);
+                    bool nextEnabled = Pill(module.IsEnabled);
+                    if (nextEnabled != module.IsEnabled)
+                    {
+                        modules.SetModuleEnabled(module, nextEnabled);
+                    }
                 }
 
                 if (GUILayout.Button(expanded ? Loc.T("common.settings_close") : Loc.T("common.settings_open"), expanded ? _theme.SegOn : _theme.SegOff))

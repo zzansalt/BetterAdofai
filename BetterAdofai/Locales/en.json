@@ -123,7 +123,7 @@
     "display.anchor.lc": "Bottom Center",
     "display.anchor.lr": "Bottom Right",
     "gameplay.name": "Gameplay",
-    "gameplay.desc": "Adds gameplay quality-of-life features such as Auto Retry and Quick Restart",
+    "gameplay.desc": "Provides gameplay quality-of-life features",
     "gameplay.auto_retry": "Auto Retry",
     "gameplay.auto_retry_desc": "Automatically restarts the level upon failing without pressing a key",
     "gameplay.quick_restart": "Quick Restart",
@@ -132,7 +132,9 @@
     "gameplay.quick_restart_key_desc": "Click the button and press any key to bind (ESC to cancel)",
     "gameplay.key_listening": "Press a key...",
     "debug.name": "Debug",
-    "debug.desc": "Provides game bug fixes and debug/experimental utilities",
-    "debug.fix_checkpoint_acc": "Fix Checkpoint Accuracy Bug",
-    "debug.fix_checkpoint_acc_desc": "Restores missing internal counters on official checkpoint reload to prevent corrupted 99.9999% records"
+    "debug.desc": "Provides debug and experimental features",
+    "debug.warning_title": "Warning",
+    "debug.warning_desc": "Features in this section directly modify game internals or data. Enable only when needed",
+    "debug.fix_checkpoint_acc": "Game Accuracy Correction",
+    "debug.fix_checkpoint_acc_desc": "Corrects missing internal accuracy calculations and applies them directly to the game"
 }

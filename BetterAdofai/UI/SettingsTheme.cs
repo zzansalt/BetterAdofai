@@ -21,6 +21,8 @@ namespace BetterAdofai.UI
         public GUIStyle SubTabOn { get; private set; }
         public GUIStyle SubTabOff { get; private set; }
         public GUIStyle UpdateBanner { get; private set; }
+        public GUIStyle WarningBanner { get; private set; }
+        public GUIStyle WarningTitle { get; private set; }
         public GUIStyle Section { get; private set; }
         public GUIStyle ItemCard { get; private set; }
         public GUIStyle ListContainer { get; private set; }
@@ -88,6 +90,7 @@ namespace BetterAdofai.UI
             SubTabBar = MakeBoxStyle(insetBg, hairline, 10, 4, 4, new RectOffset(0, 0, 4, 4));
             SubTabPanel = MakeBoxStyle(panelBg, hairline, 10, 14, 12, new RectOffset(0, 0, 2, 4));
             UpdateBanner = MakeBoxStyle(panelBg, accentHairline, 10, 12, 8, new RectOffset(4, 4, 0, 8));
+            WarningBanner = MakeBoxStyle(dangerBg, dangerBorder, 10, 14, 10, new RectOffset(4, 4, 4, 8));
             Section = MakeBoxStyle(panelBg, hairline, 12, 16, 12, new RectOffset(4, 4, 4, 8));
             ListContainer = MakeBoxStyle(insetBg, hairlineSoft, 8, 8, 8, new RectOffset(0, 0, 4, 4));
             ItemCard = MakeBoxStyle(itemCardBg, hairline, 6, 12, 8, new RectOffset(0, 0, 4, 4));
@@ -115,6 +118,9 @@ namespace BetterAdofai.UI
                 wordWrap = false
             };
             RowName.normal.textColor = textPrimary;
+
+            WarningTitle = new GUIStyle(RowName);
+            WarningTitle.normal.textColor = dangerText;
 
             RowDesc = new GUIStyle(GUI.skin.label)
             {
@@ -207,7 +213,7 @@ namespace BetterAdofai.UI
             {
                 GUIStyle[] allStyles =
                 {
-                    SectionLabel, RowName, RowDesc, Value,
+                    SectionLabel, RowName, WarningTitle, RowDesc, Value,
                     TabOn, TabOff, SubTabOn, SubTabOff, PillOn, PillOff, SegOn, SegOff,
                     Button, ButtonOn, DangerButton, ListOn, ListOff, InputPlaceholder
                 };

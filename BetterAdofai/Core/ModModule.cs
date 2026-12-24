@@ -19,6 +19,7 @@ namespace BetterAdofai.Core
         public virtual string Description => string.Empty;
         public virtual ModuleCategory Category => ModuleCategory.General;
         public virtual int Priority => 0;
+        public virtual bool AlwaysEnabled => false;
 
         public abstract Type SettingsType { get; }
         public ModuleSettings Settings { get; internal set; }

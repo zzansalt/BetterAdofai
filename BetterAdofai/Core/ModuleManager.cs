@@ -95,7 +95,7 @@ namespace BetterAdofai.Core
             {
                 foreach (var module in _modules)
                 {
-                    if (module.IsEnabled)
+                    if (module.AlwaysEnabled || module.IsEnabled)
                     {
                         ActivateModule(module);
                     }
