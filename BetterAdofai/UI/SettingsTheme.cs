@@ -16,6 +16,9 @@ namespace BetterAdofai.UI
         private GUIStyle _previewRowOff;
 
         public GUIStyle TabBar { get; private set; }
+        public GUIStyle SubTabBar { get; private set; }
+        public GUIStyle SubTabOn { get; private set; }
+        public GUIStyle SubTabOff { get; private set; }
         public GUIStyle UpdateBanner { get; private set; }
         public GUIStyle Section { get; private set; }
         public GUIStyle ItemCard { get; private set; }
@@ -81,6 +84,7 @@ namespace BetterAdofai.UI
 
             // Nested radius: Panel 12 -> Inset 8 -> Card/Control 6~8
             TabBar = MakeBoxStyle(insetBg, hairlineSoft, 10, 4, 4, new RectOffset(4, 4, 0, 8));
+            SubTabBar = MakeBoxStyle(new Color(0.055f, 0.058f, 0.072f, 1f), hairline, 10, 4, 4, new RectOffset(4, 4, 4, 8));
             UpdateBanner = MakeBoxStyle(panelBg, accentHairline, 10, 12, 8, new RectOffset(4, 4, 0, 8));
             Section = MakeBoxStyle(panelBg, hairline, 12, 16, 12, new RectOffset(4, 4, 4, 8));
             ListContainer = MakeBoxStyle(insetBg, hairlineSoft, 8, 8, 8, new RectOffset(0, 0, 4, 4));
@@ -130,6 +134,9 @@ namespace BetterAdofai.UI
             // 고정 폭(fixedWidth) 없이 패딩으로 여백을 주어 언어·폰트 크기 변화에도 잘리지 않게 유지합니다.
             TabOn = MakeButtonStyle(accent, onAccentText, Color.clear, 0f, 8, btnSize, 16, 6);
             TabOff = MakeButtonStyle(new Color(0.12f, 0.125f, 0.148f, 1f), textSecondary, Color.clear, 0f, 8, btnSize, 16, 6);
+
+            SubTabOn = MakeSubTabStyle(raisedBg, textPrimary, hairlineControl, accent, 7, btnSize, 16, 8);
+            SubTabOff = MakeSubTabStyle(new Color(0.055f, 0.058f, 0.072f, 1f), textMuted, Color.clear, Color.clear, 7, btnSize, 16, 8);
 
             PillOn = MakeButtonStyle(accent, onAccentText, Color.clear, 0f, 12, btnSize, 16, 6);
             PillOff = MakeButtonStyle(controlBg, textSecondary, hairlineControl, 1f, 12, btnSize, 16, 6);
@@ -199,7 +206,7 @@ namespace BetterAdofai.UI
                 GUIStyle[] allStyles =
                 {
                     SectionLabel, RowName, RowDesc, Value,
-                    TabOn, TabOff, PillOn, PillOff, SegOn, SegOff,
+                    TabOn, TabOff, SubTabOn, SubTabOff, PillOn, PillOff, SegOn, SegOff,
                     Button, ButtonOn, DangerButton, ListOn, ListOff, InputPlaceholder
                 };
 
@@ -267,6 +274,31 @@ namespace BetterAdofai.UI
             return s;
         }
 
+        private GUIStyle MakeSubTabStyle(Color bg, Color fg, Color border, Color bottomAccent, int radius, int fontSize, int padX, int padY)
+        {
+            bool hasAccent = bottomAccent.a > 0f;
+            float borderWidth = border.a > 0f ? 1f : 0f;
+            var hoverBg = hasAccent ? ShiftBrightness(bg, 0.03f) : new Color(0.11f, 0.115f, 0.14f, 1f);
+            var activeBg = ShiftBrightness(bg, -0.02f);
+            var hoverFg = hasAccent ? fg : new Color(0.84f, 0.86f, 0.90f, 1f);
+            int slice = (borderWidth > 0f || hasAccent) ? radius + 2 : radius;
+
+            var s = new GUIStyle(GUI.skin.button);
+            s.normal.background = MakeRoundedTexture(bg, radius, border, borderWidth, bottomAccent);
+            s.hover.background = MakeRoundedTexture(hoverBg, radius, border, borderWidth, bottomAccent);
+            s.active.background = MakeRoundedTexture(activeBg, radius, border, borderWidth, bottomAccent);
+            s.border = new RectOffset(slice, slice, slice, slice);
+            s.normal.textColor = fg;
+            s.hover.textColor = hoverFg;
+            s.active.textColor = fg;
+            s.alignment = TextAnchor.MiddleCenter;
+            s.fontStyle = FontStyle.Normal;
+            s.fontSize = fontSize;
+            s.padding = new RectOffset(padX, padX, padY, padY);
+            s.margin = new RectOffset(2, 2, 0, 0);
+            return s;
+        }
+
         private static Color ShiftBrightness(Color c, float delta)
         {
             return new Color(
@@ -290,17 +322,28 @@ namespace BetterAdofai.UI
             return tex;
         }
 
-        private Texture2D MakeRoundedTexture(Color fill, int radius, Color border = default(Color), float borderWidth = 0f)
+        private Texture2D MakeRoundedTexture(
+            Color fill,
+            int radius,
+            Color border = default(Color),
+            float borderWidth = 0f,
+            Color bottomAccent = default(Color))
         {
-            Texture2D tex = CreateRoundedTexture(fill, radius, border, borderWidth);
+            Texture2D tex = CreateRoundedTexture(fill, radius, border, borderWidth, bottomAccent);
             _textures.Add(tex);
             return tex;
         }
 
-        internal static Texture2D CreateRoundedTexture(Color fill, int radius, Color border = default(Color), float borderWidth = 0f)
+        internal static Texture2D CreateRoundedTexture(
+            Color fill,
+            int radius,
+            Color border = default(Color),
+            float borderWidth = 0f,
+            Color bottomAccent = default(Color))
         {
             bool hasBorder = borderWidth > 0f && border.a > 0f;
-            int size = radius * 2 + (hasBorder ? 8 : 4);
+            bool hasBottomAccent = bottomAccent.a > 0f;
+            int size = radius * 2 + (hasBorder || hasBottomAccent ? 8 : 4);
             var tex = new Texture2D(size, size, TextureFormat.RGBA32, false)
             {
                 wrapMode = TextureWrapMode.Clamp,
@@ -327,17 +370,23 @@ namespace BetterAdofai.UI
                         continue;
                     }
 
-                    if (hasBorder)
+                    Color pixel;
+                    if (hasBottomAccent && y < 3)
+                    {
+                        pixel = new Color(bottomAccent.r, bottomAccent.g, bottomAccent.b, bottomAccent.a * cov);
+                    }
+                    else if (hasBorder)
                     {
                         float borderFactor = Mathf.Clamp01(dist + borderWidth + 0.5f);
-                        Color blended = Color.Lerp(fill, border, borderFactor * border.a);
-                        blended.a = Mathf.Lerp(fill.a, Mathf.Max(fill.a, border.a), borderFactor) * cov;
-                        pixels[y * size + x] = blended;
+                        pixel = Color.Lerp(fill, border, borderFactor * border.a);
+                        pixel.a = Mathf.Lerp(fill.a, Mathf.Max(fill.a, border.a), borderFactor) * cov;
                     }
                     else
                     {
-                        pixels[y * size + x] = new Color(fill.r, fill.g, fill.b, fill.a * cov);
+                        pixel = new Color(fill.r, fill.g, fill.b, fill.a * cov);
                     }
+
+                    pixels[y * size + x] = pixel;
                 }
             }
 

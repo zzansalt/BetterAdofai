@@ -186,16 +186,20 @@ namespace BetterAdofai.Modules.Display
             }
             GUILayout.EndVertical();
 
-            // 하위 기능 탭 (지표 표시 / 판정 카운터)
-            GUILayout.BeginHorizontal(theme.TabBar);
+            GUILayout.Box(GUIContent.none, theme.Divider, GUILayout.ExpandWidth(true));
+
+            // 하위 기능 세그먼트 컨트롤 (균등 분할)
+            GUILayout.BeginHorizontal(theme.SubTabBar);
             for (int i = 0; i < SubTabKeys.Length; i++)
             {
-                if (GUILayout.Button(Loc.T(SubTabKeys[i]), _subTab == i ? theme.TabOn : theme.TabOff))
+                if (GUILayout.Button(
+                    Loc.T(SubTabKeys[i]),
+                    _subTab == i ? theme.SubTabOn : theme.SubTabOff,
+                    GUILayout.ExpandWidth(true)))
                 {
                     _subTab = i;
                 }
             }
-            GUILayout.FlexibleSpace();
             GUILayout.EndHorizontal();
 
             if (_subTab == 0)
