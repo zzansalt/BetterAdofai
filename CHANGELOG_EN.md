@@ -4,6 +4,25 @@
 
 ---
 
+## [v1.0.1](https://github.com/zzansalt/BetterAdofai/releases/tag/v1.0.1) - 2026-12-24
+
+### New
+
+- **Gameplay Module**
+  - Auto Retry: Automatically restarts upon failing.
+  - Quick Restart: Immediately restarts when your bound restart hotkey is pressed.
+
+- **Display Module**
+  - Added Judgement Counter
+
+### Improved
+
+- **UI Improvements**
+  - Replaced Display sub-tabs (Metrics / Judgement Counter) with a full-width segmented control
+  - Reduced nested boxes and improved contrast between surfaces, titles, and descriptions for better readability
+  - Highlighted the Custom button in the preset list to stand out
+
+
 ## [v1.0.0](https://github.com/zzansalt/BetterAdofai/releases/tag/v1.0.0) - 2026-12-23
 
 - **Display Module**
