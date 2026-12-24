@@ -150,15 +150,7 @@ namespace BetterAdofai.Modules.Display
                 var mm = ctrl.mistakesManager;
                 if (mm != null)
                 {
-                    try
-                    {
-                        AccuracyPercent = SanitizeAccuracy(mm.percentAcc * 100f, clampTo100: false);
-                        XAccuracyPercent = SanitizeAccuracy(mm.percentXAcc * 100f, clampTo100: true);
-                    }
-                    catch
-                    {
-                        // Keep 100% fallback when mistakesManager state is not ready.
-                    }
+                    ReadAccuracy(mm);
                 }
             }
             else
@@ -440,6 +432,51 @@ namespace BetterAdofai.Modules.Display
             }
 
             return 0;
+        }
+
+        private void ReadAccuracy(scrMistakesManager mm)
+        {
+            try
+            {
+                float rawAcc = mm.percentAcc;
+                float rawXAcc = mm.percentXAcc;
+
+                // 바닐라 공식 맵 체크포인트 재진입 버그(playerHitMarginCount 누락 또는 미계산 0%) 시
+                // 게임 내부 상태를 수정하지 않고 표시용 정확도만 읽기 전용으로 계산합니다.
+                var trackers = scrMistakesManager.marginTrackers;
+                if (trackers != null && trackers.Length == 1 && trackers[0] != null)
+                {
+                    var tracker = trackers[0];
+                    int actualPlayerHits = tracker.GetHits(HitMarginHelper.PlayerHitMarginTypes);
+                    bool needsReadOnlyFix = actualPlayerHits > 0 &&
+                        (tracker.playerHitMarginCount < actualPlayerHits || (rawAcc == 0f && rawXAcc == 0f));
+
+                    if (needsReadOnlyFix)
+                    {
+                        int perfectHits = tracker.GetHits(HitMarginHelper.PerfectHitMargins);
+                        int semiPerfectHits = tracker.GetHits(HitMarginHelper.SemiPerfectHitMargins);
+                        int failedFloors = tracker.GetHits(HitMargin.FailedFloor);
+                        int hitCount = tracker.hitMargins != null ? tracker.hitMargins.Count : actualPlayerHits;
+                        int denom = hitCount + tracker.GetDeaths();
+
+                        double acc = (denom > 0 ? (double)(perfectHits + semiPerfectHits) / denom : 1d)
+                            + (perfectHits - failedFloors) * 0.0001d;
+                        double weighted = tracker.GetHitsWithWeights(HitMarginHelper.PlayerHitMarginTypes);
+                        double xAcc = (weighted / actualPlayerHits) * Math.Pow(0.9875d, scrController.checkpointsUsed);
+
+                        AccuracyPercent = SanitizeAccuracy((float)(acc * 100d), clampTo100: false);
+                        XAccuracyPercent = SanitizeAccuracy((float)(xAcc * 100d), clampTo100: true);
+                        return;
+                    }
+                }
+
+                AccuracyPercent = SanitizeAccuracy(rawAcc * 100f, clampTo100: false);
+                XAccuracyPercent = SanitizeAccuracy(rawXAcc * 100f, clampTo100: true);
+            }
+            catch
+            {
+                // Keep 100% fallback when mistakesManager state is not ready.
+            }
         }
 
         private static float SanitizeAccuracy(float rawPercent, bool clampTo100)
