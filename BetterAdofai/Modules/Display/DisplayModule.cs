@@ -74,6 +74,12 @@ namespace BetterAdofai.Modules.Display
             "display.ph.decimals"
         };
 
+        private static readonly string[] SubTabKeys =
+        {
+            "display.subtab.metrics",
+            "display.subtab.judgement"
+        };
+
         public static bool IsEditingOverlay { get; internal set; }
         public override string DisplayName => Loc.T("display.name");
         public override string Description => Loc.T("display.desc");
@@ -81,9 +87,11 @@ namespace BetterAdofai.Modules.Display
 
         private readonly DisplayDataProvider _data = new DisplayDataProvider();
         private readonly DisplayLayoutEditor _editor = new DisplayLayoutEditor();
+        private readonly JudgementCounterView _judgementCounter = new JudgementCounterView();
         private readonly List<DisplayView> _views = new List<DisplayView>();
         private readonly HashSet<int> _expandedIndices = new HashSet<int>();
 
+        private int _subTab;
         private bool _viewsDirty = true;
         private bool _showPlaceholders;
 
@@ -102,6 +110,7 @@ namespace BetterAdofai.Modules.Display
         public override void OnOverlayDestroy()
         {
             _editor.Exit(false, OverlayRoot, _views, MarkViewsDirty);
+            _judgementCounter.Destroy();
             ClearViews();
         }
 
@@ -130,10 +139,11 @@ namespace BetterAdofai.Modules.Display
                 return;
             }
 
+            bool showMetrics = Settings.MetricsEnabled || _editor.IsEditing;
             for (int i = 0; i < _views.Count; i++)
             {
                 var view = _views[i];
-                bool itemActive = view.Item.Enabled;
+                bool itemActive = showMetrics && view.Item.Enabled;
                 if (view.GameObject.activeSelf != itemActive)
                 {
                     view.GameObject.SetActive(itemActive);
@@ -152,6 +162,8 @@ namespace BetterAdofai.Modules.Display
                 }
             }
 
+            _judgementCounter.Update(Settings.JudgementCounter, _data.IsInGame);
+
             if (_editor.IsEditing)
             {
                 _editor.Update(OverlayRoot, _views, MarkViewsDirty);
@@ -165,12 +177,44 @@ namespace BetterAdofai.Modules.Display
             var ui = Main.SettingsUI;
             var theme = ui.Theme;
 
-            // 표시 조건 & 편집 제어 섹션
+            // 공통 표시 조건
             GUILayout.BeginVertical(theme.Section);
             bool onlyInGame = Settings.OnlyInGame;
             if (ui.ToggleRow(Loc.T("display.only_in_game"), Loc.T("display.only_in_game_desc"), ref onlyInGame))
             {
                 Settings.OnlyInGame = onlyInGame;
+            }
+            GUILayout.EndVertical();
+
+            // 하위 기능 탭 (지표 표시 / 판정 카운터)
+            GUILayout.BeginHorizontal(theme.TabBar);
+            for (int i = 0; i < SubTabKeys.Length; i++)
+            {
+                if (GUILayout.Button(Loc.T(SubTabKeys[i]), _subTab == i ? theme.TabOn : theme.TabOff))
+                {
+                    _subTab = i;
+                }
+            }
+            GUILayout.FlexibleSpace();
+            GUILayout.EndHorizontal();
+
+            if (_subTab == 0)
+            {
+                DrawMetricsTab(ui, theme);
+            }
+            else
+            {
+                DrawJudgementCounterTab(ui, theme);
+            }
+        }
+
+        private void DrawMetricsTab(SettingsWindow ui, SettingsTheme theme)
+        {
+            GUILayout.BeginVertical(theme.Section);
+            bool metricsEnabled = Settings.MetricsEnabled;
+            if (ui.ToggleRow(Loc.T("display.metrics_enabled"), Loc.T("display.metrics_enabled_desc"), ref metricsEnabled))
+            {
+                Settings.MetricsEnabled = metricsEnabled;
             }
 
             GUILayout.BeginHorizontal();
@@ -231,6 +275,92 @@ namespace BetterAdofai.Modules.Display
             GUILayout.Label(Loc.F("display.items_header", Settings.Items.Count), theme.SectionLabel);
 
             DrawItemsList(ui, theme);
+        }
+
+        private void DrawJudgementCounterTab(SettingsWindow ui, SettingsTheme theme)
+        {
+            var jc = Settings.JudgementCounter;
+
+            GUILayout.BeginVertical(theme.Section);
+            bool enabled = jc.Enabled;
+            if (ui.ToggleRow(Loc.T("display.judge.enabled"), Loc.T("display.judge.enabled_desc"), ref enabled))
+            {
+                jc.Enabled = enabled;
+                _viewsDirty = true;
+            }
+
+            bool showLabels = jc.ShowLabels;
+            if (ui.ToggleRow(Loc.T("display.judge.show_labels"), Loc.T("display.judge.show_labels_desc"), ref showLabels))
+            {
+                jc.ShowLabels = showLabels;
+                _viewsDirty = true;
+            }
+            GUILayout.EndVertical();
+
+            GUILayout.BeginVertical(theme.Section);
+            float offsetX = DrawFloatField(theme, Loc.T("display.item.offset_x"), jc.OffsetX, -960f, 960f);
+            if (!Mathf.Approximately(offsetX, jc.OffsetX))
+            {
+                jc.OffsetX = offsetX;
+                _viewsDirty = true;
+            }
+
+            float offsetY = DrawFloatField(theme, Loc.T("display.item.offset_y"), jc.OffsetY, 0f, 540f);
+            if (!Mathf.Approximately(offsetY, jc.OffsetY))
+            {
+                jc.OffsetY = offsetY;
+                _viewsDirty = true;
+            }
+
+            float spacing = DrawFloatField(theme, Loc.T("display.judge.spacing"), jc.Spacing, 32f, 160f);
+            if (!Mathf.Approximately(spacing, jc.Spacing))
+            {
+                jc.Spacing = Mathf.Clamp(spacing, 32f, 160f);
+                _viewsDirty = true;
+            }
+
+            GUILayout.BeginHorizontal();
+            GUILayout.Label(Loc.T("display.item.font_size"), theme.RowName, GUILayout.Width(88f));
+            GUILayout.BeginVertical();
+            GUILayout.Space(8f);
+            int newSize = Mathf.RoundToInt(GUILayout.HorizontalSlider(jc.FontSize, 10f, 48f, GUILayout.Width(180f)));
+            GUILayout.EndVertical();
+            GUILayout.Label(newSize + "px", theme.Value, GUILayout.Width(48f));
+            GUILayout.FlexibleSpace();
+            GUILayout.EndHorizontal();
+            if (newSize != jc.FontSize)
+            {
+                jc.FontSize = newSize;
+                _viewsDirty = true;
+            }
+
+            GUILayout.BeginHorizontal();
+            GUILayout.Label(Loc.T("display.item.outline"), theme.RowName, GUILayout.Width(88f));
+            bool outline = ui.Pill(jc.Outline);
+            if (outline != jc.Outline)
+            {
+                jc.Outline = outline;
+                _viewsDirty = true;
+            }
+
+            GUILayout.Space(12f);
+            GUILayout.Label(Loc.T("display.item.shadow"), theme.RowName, GUILayout.ExpandWidth(false));
+            bool shadow = ui.Pill(jc.Shadow);
+            if (shadow != jc.Shadow)
+            {
+                jc.Shadow = shadow;
+                _viewsDirty = true;
+            }
+
+            GUILayout.FlexibleSpace();
+
+            if (GUILayout.Button(Loc.T("common.default"), theme.Button))
+            {
+                jc.ResetDefaults();
+                _viewsDirty = true;
+            }
+            GUILayout.EndHorizontal();
+            GUILayout.EndVertical();
         }
 
         private void DrawPresetButtonRow(SettingsTheme theme, int start, int endExclusive)
@@ -515,6 +645,7 @@ namespace BetterAdofai.Modules.Display
                 _views.Add(view);
             }
 
+            _judgementCounter.Rebuild(OverlayRoot, Settings.JudgementCounter, globalFont);
             _editor.OnViewsRebuilt();
         }
 
@@ -536,15 +667,15 @@ namespace BetterAdofai.Modules.Display
             _views.Clear();
         }
 
-        private static Material ApplyTmpEffects(TextMeshProUGUI text, bool outline, bool shadow)
+        internal static Material CreateTmpEffectMaterial(Material baseMaterial, bool outline, bool shadow)
         {
-            if ((!outline && !shadow) || text.fontSharedMaterial == null)
+            if ((!outline && !shadow) || baseMaterial == null)
             {
                 return null;
             }
 
             ShaderUtilities.GetShaderPropertyIDs();
-            var mat = new Material(text.fontSharedMaterial)
+            var mat = new Material(baseMaterial)
             {
                 hideFlags = HideFlags.DontSave
             };
@@ -563,6 +694,17 @@ namespace BetterAdofai.Modules.Display
                 mat.SetFloat(ShaderUtilities.ID_UnderlayOffsetX, 0.5f);
                 mat.SetFloat(ShaderUtilities.ID_UnderlayOffsetY, -0.5f);
                 mat.SetFloat(ShaderUtilities.ID_UnderlaySoftness, 0.2f);
+            }
+
+            return mat;
+        }
+
+        private static Material ApplyTmpEffects(TextMeshProUGUI text, bool outline, bool shadow)
+        {
+            Material mat = CreateTmpEffectMaterial(text.fontSharedMaterial, outline, shadow);
+            if (mat == null)
+            {
+                return null;
             }
 
             text.fontSharedMaterial = mat;

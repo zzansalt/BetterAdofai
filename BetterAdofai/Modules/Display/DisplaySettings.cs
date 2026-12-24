@@ -54,6 +54,29 @@ namespace BetterAdofai.Modules.Display
         }
     }
 
+    public sealed class JudgementCounterSettings
+    {
+        public bool Enabled { get; set; }
+        public bool ShowLabels { get; set; } = true;
+        public float OffsetX { get; set; }
+        public float OffsetY { get; set; } = 28f;
+        public int FontSize { get; set; } = 20;
+        public float Spacing { get; set; } = 68f;
+        public bool Outline { get; set; } = true;
+        public bool Shadow { get; set; }
+
+        public void ResetDefaults()
+        {
+            ShowLabels = true;
+            OffsetX = 0f;
+            OffsetY = 28f;
+            FontSize = 20;
+            Spacing = 68f;
+            Outline = true;
+            Shadow = false;
+        }
+    }
+
     public sealed class DisplaySettings : ModuleSettings
     {
         internal static readonly DisplayPreset[] Presets =
@@ -75,10 +98,17 @@ namespace BetterAdofai.Modules.Display
 
         public bool PresetsInitialized { get; set; }
         public bool OnlyInGame { get; set; } = true;
+        public bool MetricsEnabled { get; set; } = true;
         public List<DisplayItem> Items { get; set; } = new List<DisplayItem>();
+        public JudgementCounterSettings JudgementCounter { get; set; } = new JudgementCounterSettings();
 
         public void EnsureDefaultPresets()
         {
+            if (JudgementCounter == null)
+            {
+                JudgementCounter = new JudgementCounterSettings();
+            }
+
             if (PresetsInitialized)
             {
                 return;
