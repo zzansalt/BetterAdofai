@@ -25,14 +25,52 @@ namespace BetterAdofai.Modules.Gameplay
         }
     }
 
+    [ModulePatch(typeof(GameplayModule))]
+    [HarmonyPatch(typeof(scrPressToStart), "ShowText")]
+    internal static class GameplayPressToStartShowPatch
+    {
+        private static void Postfix()
+        {
+            GameplayModule.IsPressToStartVisible = true;
+        }
+    }
+
+    [ModulePatch(typeof(GameplayModule))]
+    [HarmonyPatch(typeof(scrPressToStart), "HideText")]
+    internal static class GameplayPressToStartHidePatch
+    {
+        private static void Postfix()
+        {
+            GameplayModule.IsPressToStartVisible = false;
+        }
+    }
+
+    [ModulePatch(typeof(GameplayModule))]
+    [HarmonyPatch(typeof(scrPlayerManager), "AnyValidInputWasTriggered")]
+    internal static class GameplayAutoStartPatch
+    {
+        private static void Postfix(ref bool __result)
+        {
+            if (!__result && GameplayModule.ConsumePendingAutoStart())
+            {
+                __result = true;
+            }
+        }
+    }
+
     public sealed class GameplayModule : ModModule<GameplaySettings>
     {
         private const float RetryCooldownSeconds = 0.25f;
+        private const float AutoStartTimeoutSeconds = 6f;
+
         private static float _lastRetryTime = -10f;
+        private static bool _pendingAutoStart;
+        private static float _pendingAutoStartUntil;
 
         private bool _capturingQuickRestartKey;
 
         internal static bool IsAutoRetryActive { get; private set; }
+        internal static bool IsPressToStartVisible { get; set; }
         internal static bool IsRestartBusy =>
             (scrUIController.instance != null && scrUIController.instance.isWipingToBlack) ||
             (Time.unscaledTime - _lastRetryTime < RetryCooldownSeconds);
@@ -50,6 +88,8 @@ namespace BetterAdofai.Modules.Gameplay
         {
             IsAutoRetryActive = false;
             _capturingQuickRestartKey = false;
+            _pendingAutoStart = false;
+            IsPressToStartVisible = false;
         }
 
         public override void OnUpdate(float deltaTime)
@@ -153,13 +193,66 @@ namespace BetterAdofai.Modules.Gameplay
             if (ADOBase.customLevel != null)
             {
                 _lastRetryTime = Time.unscaledTime;
+                RequestAutoStart();
                 ctrl.StartCoroutine(ctrl.ResetCustomLevel(false));
                 return true;
             }
 
             _lastRetryTime = Time.unscaledTime;
+            RequestAutoStart();
             ctrl.Restart(false);
             return true;
+        }
+
+        internal static bool ConsumePendingAutoStart()
+        {
+            if (!_pendingAutoStart)
+            {
+                return false;
+            }
+
+            if (Time.unscaledTime > _pendingAutoStartUntil)
+            {
+                _pendingAutoStart = false;
+                return false;
+            }
+
+            if (!IsPressToStartVisible)
+            {
+                return false;
+            }
+
+            var ctrl = scrController.instance;
+            if (ctrl == null || !ctrl.gameworld || ctrl.paused || ADOBase.isLevelSelect || ADOBase.isCLS)
+            {
+                return false;
+            }
+
+            if (UnityModManager.UI.Instance != null && UnityModManager.UI.Instance.Opened)
+            {
+                return false;
+            }
+
+            if (scrUIController.instance != null && scrUIController.instance.isWipingToBlack)
+            {
+                return false;
+            }
+
+            if (ADOBase.customLevel != null && ADOBase.customLevel.isLoading)
+            {
+                return false;
+            }
+
+            _pendingAutoStart = false;
+            IsPressToStartVisible = false;
+            return true;
+        }
+
+        private static void RequestAutoStart()
+        {
+            _pendingAutoStart = true;
+            _pendingAutoStartUntil = Time.unscaledTime + AutoStartTimeoutSeconds;
+            IsPressToStartVisible = false;
         }
 
         private void HandleKeyCapture()
