@@ -61,7 +61,7 @@ namespace BetterAdofai.Modules.Gameplay
     public sealed class GameplayModule : ModModule<GameplaySettings>
     {
         private const float RetryCooldownSeconds = 0.25f;
-        private const float AutoStartTimeoutSeconds = 6f;
+        private const float AutoStartTimeoutSeconds = 15f;
 
         private static float _lastRetryTime = -10f;
         private static bool _pendingAutoStart;
@@ -94,6 +94,12 @@ namespace BetterAdofai.Modules.Gameplay
 
         public override void OnUpdate(float deltaTime)
         {
+            if (_pendingAutoStart && (ADOBase.isLevelSelect || ADOBase.isCLS))
+            {
+                _pendingAutoStart = false;
+                IsPressToStartVisible = false;
+            }
+
             if (_capturingQuickRestartKey)
             {
                 if (UnityModManager.UI.Instance == null || !UnityModManager.UI.Instance.Opened)
@@ -172,6 +178,16 @@ namespace BetterAdofai.Modules.Gameplay
                 return false;
             }
 
+            if (ctrl.currentState == States.Won || ctrl.isCutscene || ctrl.exitingToMainMenu)
+            {
+                return false;
+            }
+
+            if (Display.DisplayModule.IsEditingOverlay)
+            {
+                return false;
+            }
+
             if (UnityModManager.UI.Instance != null && UnityModManager.UI.Instance.Opened)
             {
                 return false;
@@ -224,6 +240,16 @@ namespace BetterAdofai.Modules.Gameplay
 
             var ctrl = scrController.instance;
             if (ctrl == null || !ctrl.gameworld || ctrl.paused || ADOBase.isLevelSelect || ADOBase.isCLS)
+            {
+                return false;
+            }
+
+            if (ctrl.currentState == States.Won || ctrl.isCutscene || ctrl.exitingToMainMenu)
+            {
+                return false;
+            }
+
+            if (Display.DisplayModule.IsEditingOverlay)
             {
                 return false;
             }
