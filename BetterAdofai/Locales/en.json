@@ -105,7 +105,12 @@
     "display.anchor.lc": "Bottom Center",
     "display.anchor.lr": "Bottom Right",
     "gameplay.name": "Gameplay",
-    "gameplay.desc": "Adds gameplay quality-of-life features such as Auto Retry",
+    "gameplay.desc": "Adds gameplay quality-of-life features such as Auto Retry and Quick Restart",
     "gameplay.auto_retry": "Auto Retry",
-    "gameplay.auto_retry_desc": "Automatically restarts the level upon failing without pressing a key"
+    "gameplay.auto_retry_desc": "Automatically restarts the level upon failing without pressing a key",
+    "gameplay.quick_restart": "Quick Restart",
+    "gameplay.quick_restart_desc": "Instantly restarts the level during gameplay when pressing the bound key",
+    "gameplay.quick_restart_key": "Restart Hotkey",
+    "gameplay.quick_restart_key_desc": "Click the button and press any key to bind (ESC to cancel)",
+    "gameplay.key_listening": "Press a key..."
 }

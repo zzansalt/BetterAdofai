@@ -105,7 +105,12 @@
     "display.anchor.lc": "중앙 하단",
     "display.anchor.lr": "우측 하단",
     "gameplay.name": "게임플레이",
-    "gameplay.desc": "자동 재시작 등 게임플레이 편의 기능을 제공합니다",
+    "gameplay.desc": "자동 재시작, 빠른 재시작 단축키 등 게임플레이 편의 기능을 제공합니다",
     "gameplay.auto_retry": "자동 재시작 (Auto Retry)",
-    "gameplay.auto_retry_desc": "실패 시 키 입력 없이 자동으로 레벨을 재시작합니다"
+    "gameplay.auto_retry_desc": "실패 시 키 입력 없이 자동으로 레벨을 재시작합니다",
+    "gameplay.quick_restart": "빠른 재시작 (Quick Restart)",
+    "gameplay.quick_restart_desc": "플레이 중 지정한 단축키를 누르면 즉시 레벨을 재시작합니다",
+    "gameplay.quick_restart_key": "재시작 단축키",
+    "gameplay.quick_restart_key_desc": "버튼을 누른 뒤 원하는 키를 입력하세요 (ESC로 취소)",
+    "gameplay.key_listening": "키 입력 대기 중..."
 }
