@@ -16,11 +16,15 @@ An all-in-one mod for *A Dance of Fire and Ice*
 - **Auto Retry**: Automatically restarts upon failing
 - **Quick Restart**: Immediately restarts when pressing the bound hotkey
 
+---
+
 ### Display
+
+#### Metrics
 - **Position & Size Editor** overlay
   - Drag to move and resize via corner handle or mouse wheel
 
-#### Supported Metrics
+##### Supported Metrics
 - Progress
 - Accuracy
 - X-Accuracy
@@ -34,7 +38,7 @@ An all-in-one mod for *A Dance of Fire and Ice*
 - FPS
 - Tiles
 
-#### Supported Placeholders
+##### Supported Placeholders
 
 | Category | Placeholders |
 | --- | --- |
@@ -43,6 +47,11 @@ An all-in-one mod for *A Dance of Fire and Ice*
 | Time | `{time}`, `{time_ms}`, `{length}`, `{remain_time}` |
 | BPM / Speed | `{bpm}` (Song), `{tbpm}` (Tile BPM), `{cbpm}` (Current BPM), `{speed}` |
 | Performance / Input | `{kps}`, `{fps}` |
+
+---
+
+#### Judgement Counter
+- Displays counts for 9 judgements beneath the bottom judgement bar (`Miss`, `Late!!`, `Late!`, `Late`, `Perfect`, `Early`, `Early!`, `Early!!`, `Overload`)
 
 ---
 
