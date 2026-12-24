@@ -1,3 +1,5 @@
+# [DOWNLOAD](https://github.com/zzansalt/BetterAdofai/releases/download/v1.0.0/BetterAdofai-v1.0.0.zip)
+
 # BetterAdofai
 
 **한국어** | [English](./README_EN.md)
