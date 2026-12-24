@@ -125,6 +125,31 @@ namespace BetterAdofai.Core
             }
         }
 
+        public static void ReleaseTempFile(string familyName)
+        {
+            if (string.IsNullOrWhiteSpace(familyName) ||
+                !MaterializedPaths.TryGetValue(familyName, out string path))
+            {
+                return;
+            }
+
+            if (string.IsNullOrEmpty(path) || !File.Exists(path))
+            {
+                MaterializedPaths.Remove(familyName);
+                return;
+            }
+
+            try
+            {
+                File.Delete(path);
+                MaterializedPaths.Remove(familyName);
+            }
+            catch
+            {
+                // FreeType이 아직 핸들을 점유 중이면 경로를 유지하고 ProcessExit에서 정리합니다.
+            }
+        }
+
         public static void CleanupCurrentSession()
         {
             MaterializedPaths.Clear();

@@ -82,7 +82,13 @@ namespace BetterAdofai.Core
         private static readonly Dictionary<string, string> GdiKoreanNames =
             new Dictionary<string, string>(StringComparer.OrdinalIgnoreCase);
 
-        private const int MaxGdiPreviewLoads = 48;
+        private static readonly LinkedList<string> GdiPreviewLru = new LinkedList<string>();
+
+        private static readonly Dictionary<string, LinkedListNode<string>> GdiPreviewNodes =
+            new Dictionary<string, LinkedListNode<string>>(StringComparer.OrdinalIgnoreCase);
+
+        private const int MaxCachedGdiPreviews = 64;
+        private const int MaxGdiPreviewLoadsPerFrame = 2;
 
         private static string _bundledFontPath;
         private static Font _bundledFont;
@@ -93,8 +99,9 @@ namespace BetterAdofai.Core
         private static string[] _installedFonts = new string[0];
         private static HashSet<string> _osFontSet;
         private static bool _userFontsIndexed;
-        private static int _gdiPreviewLoadCount;
+        private static string _activeFontId = DefaultFontId;
         private static int _lastGdiPreviewFrame = -1;
+        private static int _gdiPreviewLoadsThisFrame;
 
         private static MethodInfo _tryGetSystemFontRefMethod;
         private static Type _fontReferenceType;
@@ -258,6 +265,8 @@ namespace BetterAdofai.Core
 
             combinedList.Sort((a, b) => string.Compare(GetDisplayName(a), GetDisplayName(b), StringComparison.OrdinalIgnoreCase));
             _installedFonts = combinedList.ToArray();
+            _lastGdiPreviewFrame = -1;
+            _gdiPreviewLoadsThisFrame = 0;
             HasLoadedInstalledFonts = true;
         }
 
@@ -300,7 +309,7 @@ namespace BetterAdofai.Core
                 return _bundledFont;
             }
 
-            return _bundledFont = TryLoadFontFromPath(_bundledFontPath);
+            return _bundledFont = TryLoadFontFromPath(_bundledFontPath, "Cafe24 Ssurround");
         }
 
         /// <summary>
@@ -309,6 +318,7 @@ namespace BetterAdofai.Core
         public static Font GetFont(string fontId, int baseSize = 16)
         {
             string id = NormalizeFontId(fontId);
+            _activeFontId = id;
 
             if (id != DefaultFontId)
             {
@@ -324,7 +334,7 @@ namespace BetterAdofai.Core
 
         /// <summary>
         /// 폰트 목록 미리보기용 UnityEngine.Font를 반환합니다.
-        /// GDI 세션 폰트는 스크롤 시 프리즈와 임시 파일 폭증을 막기 위해 프레임당 1개·최대 상한 내에서 점진 로드합니다.
+        /// GDI 세션 폰트는 프레임당 2개씩 점진 로드하며 LRU 캐시로 메모리·임시 파일 사용량을 제한합니다.
         /// </summary>
         public static Font GetPreviewFont(string fontId)
         {
@@ -337,21 +347,99 @@ namespace BetterAdofai.Core
 
             if (FontCache.TryGetValue(id, out Font cached))
             {
+                TouchGdiPreviewLru(id);
                 return cached;
             }
 
             if (GdiSessionFontSet.Contains(id))
             {
-                if (_gdiPreviewLoadCount >= MaxGdiPreviewLoads || Time.frameCount == _lastGdiPreviewFrame)
+                // Layout 패스에서만 신규 로드해 동일 프레임 내 Layout/Repaint 간 폰트 일관성을 유지합니다.
+                if (Event.current != null && Event.current.type != EventType.Layout)
                 {
                     return null;
                 }
 
-                _lastGdiPreviewFrame = Time.frameCount;
-                _gdiPreviewLoadCount++;
+                int frame = Time.frameCount;
+                if (frame != _lastGdiPreviewFrame)
+                {
+                    _lastGdiPreviewFrame = frame;
+                    _gdiPreviewLoadsThisFrame = 0;
+                }
+
+                if (_gdiPreviewLoadsThisFrame >= MaxGdiPreviewLoadsPerFrame)
+                {
+                    return null;
+                }
+
+                _gdiPreviewLoadsThisFrame++;
+
+                Font loaded = GetOrLoadCustomFont(id, 16);
+                if (loaded != null)
+                {
+                    TrackGdiPreviewLru(id);
+                    EvictGdiPreviewsIfNeeded();
+                }
+                return loaded;
             }
 
             return GetOrLoadCustomFont(id, 16);
+        }
+
+        private static void TouchGdiPreviewLru(string id)
+        {
+            if (GdiPreviewNodes.TryGetValue(id, out LinkedListNode<string> node) && node.List == GdiPreviewLru)
+            {
+                if (node != GdiPreviewLru.First)
+                {
+                    GdiPreviewLru.Remove(node);
+                    GdiPreviewLru.AddFirst(node);
+                }
+            }
+        }
+
+        private static void TrackGdiPreviewLru(string id)
+        {
+            if (GdiPreviewNodes.TryGetValue(id, out LinkedListNode<string> existing))
+            {
+                TouchGdiPreviewLru(id);
+                return;
+            }
+
+            LinkedListNode<string> node = GdiPreviewLru.AddFirst(id);
+            GdiPreviewNodes[id] = node;
+        }
+
+        private static void EvictGdiPreviewsIfNeeded()
+        {
+            LinkedListNode<string> cursor = GdiPreviewLru.Last;
+            while (GdiPreviewLru.Count > MaxCachedGdiPreviews && cursor != null)
+            {
+                LinkedListNode<string> prev = cursor.Previous;
+                string evictId = cursor.Value;
+
+                bool inUse =
+                    string.Equals(evictId, _activeFontId, StringComparison.OrdinalIgnoreCase) ||
+                    (TmpFontCache.TryGetValue(evictId, out TMP_FontAsset tmp) && tmp != null);
+
+                if (!inUse)
+                {
+                    GdiPreviewLru.Remove(cursor);
+                    GdiPreviewNodes.Remove(evictId);
+
+                    if (FontCache.TryGetValue(evictId, out Font oldFont))
+                    {
+                        FontCache.Remove(evictId);
+                        if (oldFont != null)
+                        {
+                            UnityEngine.Object.Destroy(oldFont);
+                        }
+                    }
+
+                    WindowsGdiFontLoader.ReleaseTempFile(evictId);
+                }
+
+                cursor = prev;
+            }
         }
 
         private static Font GetOrLoadCustomFont(string id, int baseSize)
@@ -369,14 +457,14 @@ namespace BetterAdofai.Core
             }
             else if (TryGetUserFontPath(id, out string userPath))
             {
-                loaded = TryLoadFontFromPath(userPath);
+                loaded = TryLoadFontFromPath(userPath, id);
             }
             else if (GdiSessionFontSet.Contains(id))
             {
                 string gdiPath = WindowsGdiFontLoader.MaterializeToTempFile(id);
                 if (!string.IsNullOrEmpty(gdiPath))
                 {
-                    loaded = TryLoadFontFromPath(gdiPath);
+                    loaded = TryLoadFontFromPath(gdiPath, id);
                 }
             }
             else if (!HasLoadedInstalledFonts)
@@ -392,7 +480,7 @@ namespace BetterAdofai.Core
                     string gdiPath = WindowsGdiFontLoader.MaterializeToTempFile(id);
                     if (!string.IsNullOrEmpty(gdiPath))
                     {
-                        loaded = TryLoadFontFromPath(gdiPath);
+                        loaded = TryLoadFontFromPath(gdiPath, id);
                     }
                 }
             }
@@ -623,7 +711,7 @@ namespace BetterAdofai.Core
             return name;
         }
 
-        private static Font TryLoadFontFromPath(string path)
+        private static Font TryLoadFontFromPath(string path, string fontName)
         {
             if (string.IsNullOrEmpty(path) || !File.Exists(path))
             {
@@ -633,8 +721,10 @@ namespace BetterAdofai.Core
             try
             {
                 // 경로에 디렉터리가 포함되면 Unity 내부의 Internal_CreateFontFromPath가 호출되어 TTF/OTF를 직접 읽습니다.
+                // Unity 6 TextCore가 빈 font.name으로 FontAsset 해시가 충돌하지 않도록 고유한 이름을 부여합니다.
                 return new Font(path)
                 {
+                    name = string.IsNullOrEmpty(fontName) ? Path.GetFileNameWithoutExtension(path) : fontName,
                     hideFlags = HideFlags.DontSave
                 };
             }
