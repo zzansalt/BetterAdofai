@@ -300,10 +300,12 @@ namespace BetterAdofai.UI
                 for (int i = 0; i < fonts.Length; i++)
                 {
                     string fontName = fonts[i];
-                    if (MatchesSearch(fontName))
+                    string displayName = FontManager.GetDisplayName(fontName);
+                    if (MatchesSearch(fontName) ||
+                        (!string.Equals(displayName, fontName, StringComparison.OrdinalIgnoreCase) && MatchesSearch(displayName)))
                     {
                         _filteredFontIds.Add(fontName);
-                        _filteredFontLabels.Add(fontName);
+                        _filteredFontLabels.Add(displayName);
                     }
                 }
 

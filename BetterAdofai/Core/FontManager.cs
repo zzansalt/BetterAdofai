@@ -75,6 +75,15 @@ namespace BetterAdofai.Core
         private static readonly Dictionary<string, string> UserFontFiles =
             new Dictionary<string, string>(StringComparer.OrdinalIgnoreCase);
 
+        // Windows GDI 세션 폰트(산돌구름 등 AddFontResource 계열) 및 한글 표시명 매핑
+        private static readonly HashSet<string> GdiSessionFontSet =
+            new HashSet<string>(StringComparer.OrdinalIgnoreCase);
+
+        private static readonly Dictionary<string, string> GdiKoreanNames =
+            new Dictionary<string, string>(StringComparer.OrdinalIgnoreCase);
+
+        private const int MaxGdiPreviewLoads = 48;
+
         private static string _bundledFontPath;
         private static Font _bundledFont;
         private static TMP_FontAsset _bundledTmpFont;
@@ -84,6 +93,8 @@ namespace BetterAdofai.Core
         private static string[] _installedFonts = new string[0];
         private static HashSet<string> _osFontSet;
         private static bool _userFontsIndexed;
+        private static int _gdiPreviewLoadCount;
+        private static int _lastGdiPreviewFrame = -1;
 
         private static MethodInfo _tryGetSystemFontRefMethod;
         private static Type _fontReferenceType;
@@ -93,6 +104,8 @@ namespace BetterAdofai.Core
 
         public static void Initialize(string modPath)
         {
+            WindowsGdiFontLoader.Initialize();
+
             if (string.IsNullOrEmpty(modPath))
             {
                 return;
@@ -132,7 +145,19 @@ namespace BetterAdofai.Core
         public static string GetDisplayName(string fontId)
         {
             string id = NormalizeFontId(fontId);
-            return id == DefaultFontId ? Loc.T("font.default") : id;
+            if (id == DefaultFontId)
+            {
+                return Loc.T("font.default");
+            }
+
+            if (string.Equals(Loc.CurrentCode, "ko", StringComparison.OrdinalIgnoreCase) &&
+                GdiKoreanNames.TryGetValue(id, out string koName) &&
+                !string.IsNullOrEmpty(koName))
+            {
+                return koName;
+            }
+
+            return id;
         }
 
         public static string[] GetInstalledFontNames()
@@ -141,11 +166,13 @@ namespace BetterAdofai.Core
         }
 
         /// <summary>
-        /// 사용자가 "설치된 폰트 불러오기"를 눌렀을 때 시스템(HKLM) + 사용자 설치(HKCU) 폰트 목록을 스캔합니다.
+        /// 사용자가 "설치된 폰트 불러오기"를 눌렀을 때 시스템(HKLM) + 사용자 설치(HKCU) +
+        /// Windows GDI 세션 폰트(산돌구름 등 AddFontResource 계열) 목록을 스캔합니다.
         /// </summary>
         public static void RefreshInstalledFonts()
         {
             FontEngine.InitializeFontEngine();
+            ClearFailedFontCaches();
 
             string[] rawNames = Font.GetOSInstalledFontNames() ?? new string[0];
             var allValid = new HashSet<string>(StringComparer.OrdinalIgnoreCase);
@@ -160,7 +187,7 @@ namespace BetterAdofai.Core
             }
 
             var osFiltered = new HashSet<string>(StringComparer.OrdinalIgnoreCase);
-            var combinedList = new List<string>(allValid.Count + 32);
+            var combinedList = new List<string>(allValid.Count + 64);
 
             foreach (string name in allValid)
             {
@@ -189,9 +216,78 @@ namespace BetterAdofai.Core
                 }
             }
 
-            combinedList.Sort(StringComparer.OrdinalIgnoreCase);
+            GdiSessionFontSet.Clear();
+            GdiKoreanNames.Clear();
+            List<GdiFontInfo> gdiFamilies = WindowsGdiFontLoader.EnumerateFamilies();
+            for (int i = 0; i < gdiFamilies.Count; i++)
+            {
+                GdiFontInfo info = gdiFamilies[i];
+                string name = info.Name;
+                if (string.IsNullOrEmpty(name) || IsBundledAlias(name))
+                {
+                    continue;
+                }
+
+                if (!string.IsNullOrEmpty(info.EnglishName) && IsBundledAlias(info.EnglishName))
+                {
+                    continue;
+                }
+
+                if (!string.IsNullOrEmpty(info.KoreanName) &&
+                    !string.Equals(info.KoreanName, name, StringComparison.OrdinalIgnoreCase))
+                {
+                    GdiKoreanNames[name] = info.KoreanName;
+                }
+
+                bool alreadyKnown =
+                    osFiltered.Contains(name) ||
+                    UserFontFiles.ContainsKey(name) ||
+                    (!string.IsNullOrEmpty(info.EnglishName) &&
+                        (osFiltered.Contains(info.EnglishName) || UserFontFiles.ContainsKey(info.EnglishName)));
+
+                if (alreadyKnown)
+                {
+                    continue;
+                }
+
+                if (GdiSessionFontSet.Add(name))
+                {
+                    combinedList.Add(name);
+                }
+            }
+
+            combinedList.Sort((a, b) => string.Compare(GetDisplayName(a), GetDisplayName(b), StringComparison.OrdinalIgnoreCase));
             _installedFonts = combinedList.ToArray();
             HasLoadedInstalledFonts = true;
+        }
+
+        private static void ClearFailedFontCaches()
+        {
+            var deadFonts = new List<string>();
+            foreach (var pair in FontCache)
+            {
+                if (pair.Value == null)
+                {
+                    deadFonts.Add(pair.Key);
+                }
+            }
+            for (int i = 0; i < deadFonts.Count; i++)
+            {
+                FontCache.Remove(deadFonts[i]);
+            }
+
+            var deadTmp = new List<string>();
+            foreach (var pair in TmpFontCache)
+            {
+                if (pair.Value == null)
+                {
+                    deadTmp.Add(pair.Key);
+                }
+            }
+            for (int i = 0; i < deadTmp.Count; i++)
+            {
+                TmpFontCache.Remove(deadTmp[i]);
+            }
         }
 
         /// <summary>
@@ -228,6 +324,7 @@ namespace BetterAdofai.Core
 
         /// <summary>
         /// 폰트 목록 미리보기용 UnityEngine.Font를 반환합니다.
+        /// GDI 세션 폰트는 스크롤 시 프리즈와 임시 파일 폭증을 막기 위해 프레임당 1개·최대 상한 내에서 점진 로드합니다.
         /// </summary>
         public static Font GetPreviewFont(string fontId)
         {
@@ -236,6 +333,22 @@ namespace BetterAdofai.Core
             if (id == DefaultFontId)
             {
                 return GetBundledDefaultFont() ?? GetSafeFallbackFont();
+            }
+
+            if (FontCache.TryGetValue(id, out Font cached))
+            {
+                return cached;
+            }
+
+            if (GdiSessionFontSet.Contains(id))
+            {
+                if (_gdiPreviewLoadCount >= MaxGdiPreviewLoads || Time.frameCount == _lastGdiPreviewFrame)
+                {
+                    return null;
+                }
+
+                _lastGdiPreviewFrame = Time.frameCount;
+                _gdiPreviewLoadCount++;
             }
 
             return GetOrLoadCustomFont(id, 16);
@@ -258,10 +371,30 @@ namespace BetterAdofai.Core
             {
                 loaded = TryLoadFontFromPath(userPath);
             }
-            else if (!HasLoadedInstalledFonts && CanTextCoreLoadRegularStyle(id))
+            else if (GdiSessionFontSet.Contains(id))
             {
-                // 전체 목록 스캔 전에도 저장된 OS 폰트 1개만 빠르게 로드합니다.
-                loaded = TryCreateOsFont(id, baseSize);
+                string gdiPath = WindowsGdiFontLoader.MaterializeToTempFile(id);
+                if (!string.IsNullOrEmpty(gdiPath))
+                {
+                    loaded = TryLoadFontFromPath(gdiPath);
+                }
+            }
+            else if (!HasLoadedInstalledFonts)
+            {
+                // 전체 목록 스캔 전에도 저장된 OS 폰트 또는 GDI 세션 폰트 1개만 빠르게 로드합니다.
+                if (CanTextCoreLoadRegularStyle(id))
+                {
+                    loaded = TryCreateOsFont(id, baseSize);
+                }
+
+                if (loaded == null)
+                {
+                    string gdiPath = WindowsGdiFontLoader.MaterializeToTempFile(id);
+                    if (!string.IsNullOrEmpty(gdiPath))
+                    {
+                        loaded = TryLoadFontFromPath(gdiPath);
+                    }
+                }
             }
 
             FontCache[id] = loaded;
@@ -303,9 +436,29 @@ namespace BetterAdofai.Core
                     {
                         created = TryCreateFileTmpFont(GetOrLoadCustomFont(id, 16), userPath);
                     }
-                    else if (!HasLoadedInstalledFonts && CanTextCoreLoadRegularStyle(id))
+                    else if (GdiSessionFontSet.Contains(id))
                     {
-                        created = TryCreateOsTmpFont(id);
+                        string gdiPath = WindowsGdiFontLoader.MaterializeToTempFile(id);
+                        if (!string.IsNullOrEmpty(gdiPath))
+                        {
+                            created = TryCreateFileTmpFont(GetOrLoadCustomFont(id, 16), gdiPath);
+                        }
+                    }
+                    else if (!HasLoadedInstalledFonts)
+                    {
+                        if (CanTextCoreLoadRegularStyle(id))
+                        {
+                            created = TryCreateOsTmpFont(id);
+                        }
+
+                        if (created == null)
+                        {
+                            string gdiPath = WindowsGdiFontLoader.MaterializeToTempFile(id);
+                            if (!string.IsNullOrEmpty(gdiPath))
+                            {
+                                created = TryCreateFileTmpFont(GetOrLoadCustomFont(id, 16), gdiPath);
+                            }
+                        }
                     }
 
                     TmpFontCache[id] = created;
