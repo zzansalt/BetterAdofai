@@ -82,6 +82,8 @@ namespace BetterAdofai.Modules.Display
         private readonly TextMeshProUGUI[] _labelTexts = new TextMeshProUGUI[9];
         private readonly TextMeshProUGUI[] _countTexts = new TextMeshProUGUI[9];
         private readonly int[] _lastCounts = new int[9];
+        private readonly float[] _slotWidths = new float[9];
+        private readonly float[] _slotPositions = new float[9];
         private string _lastLocaleCode;
 
         internal static void RecordFatalFail(bool overload)
@@ -122,10 +124,8 @@ namespace BetterAdofai.Modules.Display
 
             int fontSize = Mathf.Clamp(settings.FontSize, 10, 64);
             int labelFontSize = Mathf.Max(10, Mathf.RoundToInt(fontSize * 0.65f));
-            float spacing = Mathf.Clamp(settings.Spacing, 8f, 160f);
-            float totalWidth = spacing * (Slots.Length - 1);
             float height = settings.ShowLabels ? fontSize + labelFontSize + 14f : fontSize + 10f;
-            rootRect.sizeDelta = new Vector2(totalWidth + spacing, height);
+            rootRect.sizeDelta = new Vector2(960f, height);
 
             _sharedEffectMaterial = DisplayModule.CreateTmpEffectMaterial(
                 font != null ? font.material : null,
@@ -135,7 +135,6 @@ namespace BetterAdofai.Modules.Display
 
             for (int i = 0; i < Slots.Length; i++)
             {
-                float x = (i - 4) * spacing;
                 Color slotColor = ResolveSlotColor(Slots[i]);
 
                 if (settings.ShowLabels)
@@ -146,8 +145,8 @@ namespace BetterAdofai.Modules.Display
                     lRect.anchorMin = new Vector2(0.5f, 0f);
                     lRect.anchorMax = new Vector2(0.5f, 0f);
                     lRect.pivot = new Vector2(0.5f, 0f);
-                    lRect.anchoredPosition = new Vector2(x, fontSize + 6f);
-                    lRect.sizeDelta = new Vector2(spacing + 12f, labelFontSize + 8f);
+                    lRect.anchoredPosition = new Vector2(0f, fontSize + 6f);
+                    lRect.sizeDelta = new Vector2(120f, labelFontSize + 8f);
 
                     var lText = labelObj.GetComponent<TextMeshProUGUI>();
                     ConfigureText(lText, font, labelFontSize, slotColor);
@@ -165,8 +164,8 @@ namespace BetterAdofai.Modules.Display
                 cRect.anchorMin = new Vector2(0.5f, 0f);
                 cRect.anchorMax = new Vector2(0.5f, 0f);
                 cRect.pivot = new Vector2(0.5f, 0f);
-                cRect.anchoredPosition = new Vector2(x, 0f);
-                cRect.sizeDelta = new Vector2(spacing + 12f, fontSize + 8f);
+                cRect.anchoredPosition = Vector2.zero;
+                cRect.sizeDelta = new Vector2(120f, fontSize + 8f);
 
                 var cText = countObj.GetComponent<TextMeshProUGUI>();
                 ConfigureText(cText, font, fontSize, slotColor);
@@ -175,6 +174,7 @@ namespace BetterAdofai.Modules.Display
                 _lastCounts[i] = -1;
             }
 
+            RepositionSlots(settings);
             _rootObject.SetActive(settings.Enabled);
         }
 
@@ -195,6 +195,8 @@ namespace BetterAdofai.Modules.Display
                 return;
             }
 
+            bool layoutDirty = false;
+
             if (settings.ShowLabels && !string.Equals(_lastLocaleCode, Loc.CurrentCode, StringComparison.OrdinalIgnoreCase))
             {
                 _lastLocaleCode = Loc.CurrentCode;
@@ -205,6 +207,7 @@ namespace BetterAdofai.Modules.Display
                         _labelTexts[i].text = Loc.T(Slots[i].LabelKey);
                     }
                 }
+                layoutDirty = true;
             }
 
             int[] counts = ReadCounts(isInGame);
@@ -214,6 +217,57 @@ namespace BetterAdofai.Modules.Display
                 {
                     _lastCounts[i] = counts[i];
                     _countTexts[i].text = counts[i].ToString();
+                    layoutDirty = true;
+                }
+            }
+
+            if (layoutDirty)
+            {
+                RepositionSlots(settings);
+            }
+        }
+
+        /// <summary>
+        /// 각 슬롯의 실제 렌더링 폭을 기준으로 이웃 간 여백(Spacing)을 동일하게 맞추고,
+        /// 중앙(정확, 인덱스 4)이 하단 판정 바 정중앙에 고정되도록 동적 배치합니다.
+        /// </summary>
+        private void RepositionSlots(JudgementCounterSettings settings)
+        {
+            const int centerIdx = 4;
+            int fontSize = Mathf.Clamp(settings.FontSize, 10, 64);
+            float gap = Mathf.Clamp(settings.Spacing, 2f, 80f);
+            float minSlotWidth = fontSize * 0.62f;
+
+            for (int i = 0; i < Slots.Length; i++)
+            {
+                float countW = _countTexts[i] != null ? _countTexts[i].preferredWidth : 0f;
+                float labelW = (settings.ShowLabels && _labelTexts[i] != null) ? _labelTexts[i].preferredWidth : 0f;
+                _slotWidths[i] = Mathf.Max(minSlotWidth, Mathf.Max(countW, labelW));
+            }
+
+            _slotPositions[centerIdx] = 0f;
+            for (int i = centerIdx - 1; i >= 0; i--)
+            {
+                _slotPositions[i] = _slotPositions[i + 1] - (_slotWidths[i + 1] * 0.5f + gap + _slotWidths[i] * 0.5f);
+            }
+
+            for (int i = centerIdx + 1; i < Slots.Length; i++)
+            {
+                _slotPositions[i] = _slotPositions[i - 1] + (_slotWidths[i - 1] * 0.5f + gap + _slotWidths[i] * 0.5f);
+            }
+
+            float labelY = fontSize + 6f;
+            for (int i = 0; i < Slots.Length; i++)
+            {
+                float x = _slotPositions[i];
+                if (_countTexts[i] != null)
+                {
+                    _countTexts[i].rectTransform.anchoredPosition = new Vector2(x, 0f);
+                }
+
+                if (_labelTexts[i] != null)
+                {
+                    _labelTexts[i].rectTransform.anchoredPosition = new Vector2(x, labelY);
                 }
             }
         }

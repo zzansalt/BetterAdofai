@@ -152,8 +152,8 @@ namespace BetterAdofai.Modules.Display
                 {
                     try
                     {
-                        AccuracyPercent = SanitizeAccuracy(mm.percentAcc * 100f);
-                        XAccuracyPercent = SanitizeAccuracy(mm.percentXAcc * 100f);
+                        AccuracyPercent = SanitizeAccuracy(mm.percentAcc * 100f, clampTo100: false);
+                        XAccuracyPercent = SanitizeAccuracy(mm.percentXAcc * 100f, clampTo100: true);
                     }
                     catch
                     {
@@ -442,14 +442,14 @@ namespace BetterAdofai.Modules.Display
             return 0;
         }
 
-        private static float SanitizeAccuracy(float rawPercent)
+        private static float SanitizeAccuracy(float rawPercent, bool clampTo100)
         {
             if (float.IsNaN(rawPercent) || float.IsInfinity(rawPercent))
             {
                 return 100f;
             }
 
-            return Mathf.Clamp(rawPercent, 0f, 100f);
+            return clampTo100 ? Mathf.Clamp(rawPercent, 0f, 100f) : Mathf.Max(0f, rawPercent);
         }
 
         private static float NormalizePercent(float raw)

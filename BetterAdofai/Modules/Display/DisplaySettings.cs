@@ -61,7 +61,7 @@ namespace BetterAdofai.Modules.Display
         public float OffsetX { get; set; }
         public float OffsetY { get; set; }
         public int FontSize { get; set; } = 16;
-        public float Spacing { get; set; } = 24f;
+        public float Spacing { get; set; } = 12f;
         public bool Outline { get; set; } = true;
         public bool Shadow { get; set; }
 
@@ -71,7 +71,7 @@ namespace BetterAdofai.Modules.Display
             OffsetX = 0f;
             OffsetY = 0f;
             FontSize = 16;
-            Spacing = 24f;
+            Spacing = 12f;
             Outline = true;
             Shadow = false;
         }
