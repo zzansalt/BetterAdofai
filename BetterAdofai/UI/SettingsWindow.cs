@@ -20,10 +20,14 @@ namespace BetterAdofai.UI
 
         private readonly SettingsTheme _theme = new SettingsTheme();
         private readonly HashSet<string> _expandedModules = new HashSet<string>();
+        private readonly List<string> _filteredFontIds = new List<string>(128);
+        private readonly List<string> _filteredFontLabels = new List<string>(128);
 
         private int _tab;
         private string _fontSearch = string.Empty;
         private Vector2 _fontScrollPos;
+        private int _fontVisibleStart;
+        private int _fontVisibleEnd;
         private string _accentEdit;
         private bool _updateBannerDismissed;
 
@@ -158,11 +162,35 @@ namespace BetterAdofai.UI
             string currentFont = FontManager.NormalizeFontId(general.FontName);
 
             // 폰트 섹션
+            bool fontsLoaded = FontManager.HasLoadedInstalledFonts;
             GUILayout.BeginVertical(_theme.Section);
             BeginRow(Loc.T("general.font"), FontManager.GetDisplayName(currentFont));
+            if (currentFont != FontManager.DefaultFontId)
+            {
+                if (GUILayout.Button(Loc.T("common.default"), _theme.Button))
+                {
+                    SetFont(general, FontManager.DefaultFontId);
+                }
+            }
+
+            string loadLabel = fontsLoaded
+                ? Loc.T("font.refresh_installed")
+                : Loc.T("font.load_installed");
+            if (GUILayout.Button(loadLabel, fontsLoaded ? _theme.Button : _theme.ButtonOn))
+            {
+                FontManager.RefreshInstalledFonts();
+                _fontScrollPos = Vector2.zero;
+            }
             EndRow();
 
-            DrawFontPicker(general, currentFont);
+            if (fontsLoaded)
+            {
+                DrawFontPicker(general, currentFont);
+            }
+            else
+            {
+                GUILayout.Label(Loc.T("font.not_loaded_hint"), _theme.RowDesc);
+            }
             GUILayout.EndVertical();
 
             // 폰트 크기 섹션
@@ -231,6 +259,7 @@ namespace BetterAdofai.UI
 
         private void DrawFontPicker(GeneralSettings general, string currentFont)
         {
+            const float scrollViewHeight = 220f;
             GUILayout.Space(4f);
 
             Rect searchRect = GUILayoutUtility.GetRect(
@@ -251,35 +280,84 @@ namespace BetterAdofai.UI
                 GUI.Label(searchRect, Loc.T("common.search"), _theme.InputPlaceholder);
             }
 
-            string[] fonts = FontManager.GetInstalledFontNames();
-            int matchCount = 0;
+            float rowHeight = Mathf.Max(32f, Mathf.Clamp(general.FontSize, 11, 22) + 18f);
+            float rowStride = rowHeight + 4f;
 
-            GUILayout.BeginVertical(_theme.ListContainer);
-            _fontScrollPos = GUILayout.BeginScrollView(_fontScrollPos, false, false, GUILayout.Height(220f));
-
-            string defaultLabel = Loc.T("font.default");
-            if (MatchesSearch(defaultLabel) || MatchesSearch("Cafe24 Ssurround") || MatchesSearch("default"))
+            // Layout 패스에서만 필터 목록과 가시 구간을 갱신해 Layout/Repaint 컨트롤 수가 항상 일치하도록 보장합니다.
+            if (Event.current == null || Event.current.type == EventType.Layout)
             {
-                matchCount++;
-                DrawFontRow(general, FontManager.DefaultFontId, defaultLabel, currentFont == FontManager.DefaultFontId);
-            }
+                _filteredFontIds.Clear();
+                _filteredFontLabels.Clear();
 
-            for (int i = 0; i < fonts.Length; i++)
-            {
-                string fontName = fonts[i];
-                if (!MatchesSearch(fontName))
+                string defaultLabel = Loc.T("font.default");
+                if (MatchesSearch(defaultLabel) || MatchesSearch("Cafe24 Ssurround") || MatchesSearch("default"))
                 {
-                    continue;
+                    _filteredFontIds.Add(FontManager.DefaultFontId);
+                    _filteredFontLabels.Add(defaultLabel);
                 }
 
-                matchCount++;
-                bool selected = string.Equals(fontName, currentFont, StringComparison.OrdinalIgnoreCase);
-                DrawFontRow(general, fontName, fontName, selected);
+                string[] fonts = FontManager.GetInstalledFontNames();
+                for (int i = 0; i < fonts.Length; i++)
+                {
+                    string fontName = fonts[i];
+                    if (MatchesSearch(fontName))
+                    {
+                        _filteredFontIds.Add(fontName);
+                        _filteredFontLabels.Add(fontName);
+                    }
+                }
+
+                int filteredCount = _filteredFontIds.Count;
+                if (filteredCount == 0)
+                {
+                    _fontVisibleStart = 0;
+                    _fontVisibleEnd = -1;
+                }
+                else
+                {
+                    int start = Mathf.Max(0, Mathf.FloorToInt(_fontScrollPos.y / rowStride) - 1);
+                    int end = Mathf.Min(filteredCount - 1, Mathf.CeilToInt((_fontScrollPos.y + scrollViewHeight) / rowStride) + 1);
+                    if (start > end)
+                    {
+                        start = 0;
+                        end = Mathf.Min(filteredCount - 1, 8);
+                    }
+                    _fontVisibleStart = start;
+                    _fontVisibleEnd = end;
+                }
             }
 
-            if (matchCount == 0)
+            int totalCount = _filteredFontIds.Count;
+
+            GUILayout.BeginVertical(_theme.ListContainer);
+            _fontScrollPos = GUILayout.BeginScrollView(_fontScrollPos, false, false, GUILayout.Height(scrollViewHeight));
+
+            if (totalCount == 0)
             {
                 GUILayout.Label(Loc.T("common.no_results"), _theme.RowDesc);
+            }
+            else
+            {
+                int start = Mathf.Clamp(_fontVisibleStart, 0, totalCount - 1);
+                int end = Mathf.Clamp(_fontVisibleEnd, start, totalCount - 1);
+
+                if (start > 0)
+                {
+                    GUILayout.Space(start * rowStride);
+                }
+
+                for (int i = start; i <= end; i++)
+                {
+                    string fontId = _filteredFontIds[i];
+                    bool selected = string.Equals(fontId, currentFont, StringComparison.OrdinalIgnoreCase);
+                    DrawFontRow(general, fontId, _filteredFontLabels[i], selected, rowHeight);
+                }
+
+                int remaining = totalCount - 1 - end;
+                if (remaining > 0)
+                {
+                    GUILayout.Space(remaining * rowStride);
+                }
             }
 
             GUILayout.EndScrollView();
@@ -292,11 +370,11 @@ namespace BetterAdofai.UI
                    text.IndexOf(_fontSearch, StringComparison.OrdinalIgnoreCase) >= 0;
         }
 
-        private void DrawFontRow(GeneralSettings general, string fontId, string label, bool selected)
+        private void DrawFontRow(GeneralSettings general, string fontId, string label, bool selected, float rowHeight)
         {
             Font previewFont = FontManager.GetPreviewFont(fontId);
             GUIStyle rowStyle = _theme.GetFontRowStyle(selected, previewFont);
-            if (GUILayout.Button(label, rowStyle, GUILayout.ExpandWidth(true)))
+            if (GUILayout.Button(label, rowStyle, GUILayout.ExpandWidth(true), GUILayout.Height(rowHeight)))
             {
                 SetFont(general, fontId);
             }
