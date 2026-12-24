@@ -130,5 +130,9 @@
     "gameplay.quick_restart_desc": "플레이 중 지정한 단축키를 누르면 즉시 레벨을 재시작합니다",
     "gameplay.quick_restart_key": "재시작 단축키",
     "gameplay.quick_restart_key_desc": "버튼을 누른 뒤 원하는 키를 입력하세요 (ESC로 취소)",
-    "gameplay.key_listening": "키 입력 대기 중..."
+    "gameplay.key_listening": "키 입력 대기 중...",
+    "debug.name": "디버그",
+    "debug.desc": "게임 버그 보정 및 디버그용 실험 기능을 제공합니다",
+    "debug.fix_checkpoint_acc": "체크포인트 정확도 버그 보정",
+    "debug.fix_checkpoint_acc_desc": "공식 맵 체크포인트 재진입 시 누락된 내부 카운터를 복구해 99.9999% 등 비정상 기록 저장을 방지합니다"
 }

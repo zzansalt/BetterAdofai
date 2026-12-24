@@ -8,7 +8,8 @@ namespace BetterAdofai.Core
         General,
         Gameplay,
         Visual,
-        Editor
+        Editor,
+        Debug
     }
 
     public abstract class ModModule

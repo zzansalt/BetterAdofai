@@ -130,5 +130,9 @@
     "gameplay.quick_restart_desc": "Instantly restarts the level during gameplay when pressing the bound key",
     "gameplay.quick_restart_key": "Restart Hotkey",
     "gameplay.quick_restart_key_desc": "Click the button and press any key to bind (ESC to cancel)",
-    "gameplay.key_listening": "Press a key..."
+    "gameplay.key_listening": "Press a key...",
+    "debug.name": "Debug",
+    "debug.desc": "Provides game bug fixes and debug/experimental utilities",
+    "debug.fix_checkpoint_acc": "Fix Checkpoint Accuracy Bug",
+    "debug.fix_checkpoint_acc_desc": "Restores missing internal counters on official checkpoint reload to prevent corrupted 99.9999% records"
 }
