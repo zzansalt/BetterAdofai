@@ -17,6 +17,7 @@ namespace BetterAdofai.UI
 
         public GUIStyle TabBar { get; private set; }
         public GUIStyle SubTabBar { get; private set; }
+        public GUIStyle SubTabPanel { get; private set; }
         public GUIStyle SubTabOn { get; private set; }
         public GUIStyle SubTabOff { get; private set; }
         public GUIStyle UpdateBanner { get; private set; }
@@ -61,30 +62,31 @@ namespace BetterAdofai.UI
             float luminance = 0.299f * accent.r + 0.587f * accent.g + 0.114f * accent.b;
             Color onAccentText = luminance > 0.58f ? new Color(0.08f, 0.085f, 0.10f, 1f) : Color.white;
 
-            // Graphite-ink neutral ramp with subtle 1px hairlines for dark-mode depth.
-            Color insetBg = new Color(0.075f, 0.080f, 0.095f, 1f);
-            Color panelBg = new Color(0.105f, 0.110f, 0.128f, 1f);
-            Color itemCardBg = new Color(0.135f, 0.142f, 0.165f, 1f);
-            Color controlBg = new Color(0.165f, 0.175f, 0.205f, 1f);
-            Color raisedBg = new Color(0.205f, 0.218f, 0.255f, 1f);
-            Color listRowBg = new Color(0.135f, 0.142f, 0.165f, 1f);
+            // Graphite-ink neutral ramp with clear surface steps for dark-mode readability.
+            Color insetBg = new Color(0.055f, 0.060f, 0.076f, 1f);
+            Color panelBg = new Color(0.095f, 0.102f, 0.125f, 1f);
+            Color itemCardBg = new Color(0.135f, 0.145f, 0.178f, 1f);
+            Color controlBg = new Color(0.165f, 0.178f, 0.220f, 1f);
+            Color raisedBg = new Color(0.185f, 0.200f, 0.245f, 1f);
+            Color listRowBg = new Color(0.125f, 0.135f, 0.165f, 1f);
 
-            Color hairlineSoft = new Color(0.93f, 0.94f, 0.96f, 0.07f);
-            Color hairline = new Color(0.93f, 0.94f, 0.96f, 0.10f);
-            Color hairlineControl = new Color(0.93f, 0.94f, 0.96f, 0.12f);
+            Color hairlineSoft = new Color(0.93f, 0.94f, 0.96f, 0.08f);
+            Color hairline = new Color(0.93f, 0.94f, 0.96f, 0.11f);
+            Color hairlineControl = new Color(0.93f, 0.94f, 0.96f, 0.14f);
             Color accentHairline = new Color(accent.r, accent.g, accent.b, 0.55f);
 
-            Color textPrimary = new Color(0.93f, 0.94f, 0.96f, 1f);
-            Color textSecondary = new Color(0.66f, 0.68f, 0.73f, 1f);
-            Color textMuted = new Color(0.56f, 0.58f, 0.64f, 1f);
+            Color textPrimary = new Color(0.95f, 0.96f, 0.98f, 1f);
+            Color textSecondary = new Color(0.56f, 0.59f, 0.66f, 1f);
+            Color textMuted = new Color(0.48f, 0.51f, 0.58f, 1f);
 
             Color dangerBg = new Color(0.19f, 0.11f, 0.125f, 1f);
-            Color dangerBorder = new Color(0.90f, 0.34f, 0.36f, 0.38f);
-            Color dangerText = new Color(0.95f, 0.50f, 0.52f, 1f);
+            Color dangerBorder = new Color(0.90f, 0.34f, 0.36f, 0.40f);
+            Color dangerText = new Color(0.95f, 0.52f, 0.54f, 1f);
 
             // Nested radius: Panel 12 -> Inset 8 -> Card/Control 6~8
             TabBar = MakeBoxStyle(insetBg, hairlineSoft, 10, 4, 4, new RectOffset(4, 4, 0, 8));
-            SubTabBar = MakeBoxStyle(new Color(0.055f, 0.058f, 0.072f, 1f), hairline, 10, 4, 4, new RectOffset(4, 4, 4, 8));
+            SubTabBar = MakeBoxStyle(insetBg, hairline, 10, 4, 4, new RectOffset(0, 0, 4, 4));
+            SubTabPanel = MakeBoxStyle(panelBg, hairline, 10, 14, 12, new RectOffset(0, 0, 2, 4));
             UpdateBanner = MakeBoxStyle(panelBg, accentHairline, 10, 12, 8, new RectOffset(4, 4, 0, 8));
             Section = MakeBoxStyle(panelBg, hairline, 12, 16, 12, new RectOffset(4, 4, 4, 8));
             ListContainer = MakeBoxStyle(insetBg, hairlineSoft, 8, 8, 8, new RectOffset(0, 0, 4, 4));
@@ -92,9 +94,9 @@ namespace BetterAdofai.UI
 
             Divider = new GUIStyle
             {
-                normal = { background = MakeSolidTexture(hairline) },
+                normal = { background = MakeSolidTexture(hairlineSoft) },
                 fixedHeight = 1f,
-                margin = new RectOffset(4, 4, 12, 8)
+                margin = new RectOffset(2, 2, 10, 10)
             };
 
             SectionLabel = new GUIStyle(GUI.skin.label)
@@ -102,9 +104,9 @@ namespace BetterAdofai.UI
                 fontSize = Mathf.Max(11, clampedSize - 1),
                 fontStyle = FontStyle.Normal,
                 alignment = TextAnchor.MiddleLeft,
-                padding = new RectOffset(4, 4, 0, 4)
+                padding = new RectOffset(2, 2, 0, 4)
             };
-            SectionLabel.normal.textColor = textSecondary;
+            SectionLabel.normal.textColor = Color.Lerp(textPrimary, accent, 0.38f);
 
             RowName = new GUIStyle(GUI.skin.label)
             {
@@ -136,7 +138,7 @@ namespace BetterAdofai.UI
             TabOff = MakeButtonStyle(new Color(0.12f, 0.125f, 0.148f, 1f), textSecondary, Color.clear, 0f, 8, btnSize, 16, 6);
 
             SubTabOn = MakeSubTabStyle(raisedBg, textPrimary, hairlineControl, accent, 7, btnSize, 16, 8);
-            SubTabOff = MakeSubTabStyle(new Color(0.055f, 0.058f, 0.072f, 1f), textMuted, Color.clear, Color.clear, 7, btnSize, 16, 8);
+            SubTabOff = MakeSubTabStyle(insetBg, textSecondary, Color.clear, Color.clear, 7, btnSize, 16, 8);
 
             PillOn = MakeButtonStyle(accent, onAccentText, Color.clear, 0f, 12, btnSize, 16, 6);
             PillOff = MakeButtonStyle(controlBg, textSecondary, hairlineControl, 1f, 12, btnSize, 16, 6);

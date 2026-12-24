@@ -177,16 +177,13 @@ namespace BetterAdofai.Modules.Display
             var ui = Main.SettingsUI;
             var theme = ui.Theme;
 
-            // 공통 표시 조건
-            GUILayout.BeginVertical(theme.Section);
+            // 공통 표시 조건 (중첩 카드 없이 상단 헤더 바로 아래 배치)
+            GUILayout.Space(2f);
             bool onlyInGame = Settings.OnlyInGame;
             if (ui.ToggleRow(Loc.T("display.only_in_game"), Loc.T("display.only_in_game_desc"), ref onlyInGame))
             {
                 Settings.OnlyInGame = onlyInGame;
             }
-            GUILayout.EndVertical();
-
-            GUILayout.Box(GUIContent.none, theme.Divider, GUILayout.ExpandWidth(true));
 
             // 하위 기능 세그먼트 컨트롤 (균등 분할)
             GUILayout.BeginHorizontal(theme.SubTabBar);
@@ -202,6 +199,8 @@ namespace BetterAdofai.Modules.Display
             }
             GUILayout.EndHorizontal();
 
+            // 활성 세그먼트 본문 패널
+            GUILayout.BeginVertical(theme.SubTabPanel);
             if (_subTab == 0)
             {
                 DrawMetricsTab(ui, theme);
@@ -210,17 +209,18 @@ namespace BetterAdofai.Modules.Display
             {
                 DrawJudgementCounterTab(ui, theme);
             }
+            GUILayout.EndVertical();
         }
 
         private void DrawMetricsTab(SettingsWindow ui, SettingsTheme theme)
         {
-            GUILayout.BeginVertical(theme.Section);
             bool metricsEnabled = Settings.MetricsEnabled;
             if (ui.ToggleRow(Loc.T("display.metrics_enabled"), Loc.T("display.metrics_enabled_desc"), ref metricsEnabled))
             {
                 Settings.MetricsEnabled = metricsEnabled;
             }
 
+            GUILayout.Space(4f);
             GUILayout.BeginHorizontal();
             if (GUILayout.Button(
                 _editor.IsEditing ? Loc.T("display.edit_pos_close") : Loc.T("display.edit_pos_open"),
@@ -263,18 +263,16 @@ namespace BetterAdofai.Modules.Display
                 }
                 GUILayout.EndVertical();
             }
-            GUILayout.EndVertical();
 
-            // 프리셋 추가 섹션
-            GUILayout.BeginVertical(theme.Section);
-            GUILayout.Label(Loc.T("display.preset_add"), theme.RowName);
-            GUILayout.Space(8f);
+            GUILayout.Box(GUIContent.none, theme.Divider, GUILayout.ExpandWidth(true));
+
+            // 프리셋 추가 영역
+            GUILayout.Label(Loc.T("display.preset_add"), theme.SectionLabel);
+            GUILayout.Space(4f);
             DrawPresetButtonRow(theme, 0, PresetFirstRowCount);
             GUILayout.Space(4f);
             DrawPresetButtonRow(theme, PresetFirstRowCount, DisplaySettings.Presets.Length);
-            GUILayout.EndVertical();
 
-            // 상단 설정/프리셋 영역과 하단 추가된 항목 목록을 시각적으로 분리
             GUILayout.Box(GUIContent.none, theme.Divider, GUILayout.ExpandWidth(true));
             GUILayout.Label(Loc.F("display.items_header", Settings.Items.Count), theme.SectionLabel);
 
@@ -285,7 +283,6 @@ namespace BetterAdofai.Modules.Display
         {
             var jc = Settings.JudgementCounter;
 
-            GUILayout.BeginVertical(theme.Section);
             bool enabled = jc.Enabled;
             if (ui.ToggleRow(Loc.T("display.judge.enabled"), Loc.T("display.judge.enabled_desc"), ref enabled))
             {
@@ -299,9 +296,9 @@ namespace BetterAdofai.Modules.Display
                 jc.ShowLabels = showLabels;
                 _viewsDirty = true;
             }
-            GUILayout.EndVertical();
 
-            GUILayout.BeginVertical(theme.Section);
+            GUILayout.Box(GUIContent.none, theme.Divider, GUILayout.ExpandWidth(true));
+
             float offsetX = DrawFloatField(theme, Loc.T("display.item.offset_x"), jc.OffsetX, -960f, 960f);
             if (!Mathf.Approximately(offsetX, jc.OffsetX))
             {
@@ -338,6 +335,7 @@ namespace BetterAdofai.Modules.Display
                 _viewsDirty = true;
             }
 
+            GUILayout.Space(4f);
             GUILayout.BeginHorizontal();
             GUILayout.Label(Loc.T("display.item.outline"), theme.RowName, GUILayout.Width(88f));
             bool outline = ui.Pill(jc.Outline);
@@ -364,7 +362,6 @@ namespace BetterAdofai.Modules.Display
                 _viewsDirty = true;
             }
             GUILayout.EndHorizontal();
-            GUILayout.EndVertical();
         }
 
         private void DrawPresetButtonRow(SettingsTheme theme, int start, int endExclusive)
@@ -373,7 +370,8 @@ namespace BetterAdofai.Modules.Display
             for (int i = start; i < endExclusive && i < DisplaySettings.Presets.Length; i++)
             {
                 var preset = DisplaySettings.Presets[i];
-                if (GUILayout.Button(Loc.T(preset.NameKey), theme.Button))
+                bool isCustom = string.IsNullOrEmpty(preset.TemplateKey);
+                if (GUILayout.Button(Loc.T(preset.NameKey), isCustom ? theme.SegOn : theme.Button))
                 {
                     AddItem(preset.CreateItem());
                 }
