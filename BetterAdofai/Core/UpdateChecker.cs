@@ -109,17 +109,20 @@ namespace BetterAdofai.Core
                     return;
                 }
 
-                if (Version.TryParse(currentVersionStr, out Version currentVer) &&
-                    Version.TryParse(remoteVerStr, out Version remoteVer))
+                string cleanCurrent = currentVersionStr.Trim().TrimStart('v', 'V');
+                string cleanRemote = remoteVerStr.Trim().TrimStart('v', 'V');
+
+                if (Version.TryParse(cleanCurrent, out Version currentVer) &&
+                    Version.TryParse(cleanRemote, out Version remoteVer))
                 {
                     SetResult(
                         remoteVer > currentVer ? UpdateStatus.UpdateAvailable : UpdateStatus.UpToDate,
-                        remoteVerStr);
+                        cleanRemote);
                     return;
                 }
 
-                bool differs = !string.Equals(currentVersionStr, remoteVerStr, StringComparison.OrdinalIgnoreCase);
-                SetResult(differs ? UpdateStatus.UpdateAvailable : UpdateStatus.UpToDate, remoteVerStr);
+                bool differs = !string.Equals(cleanCurrent, cleanRemote, StringComparison.OrdinalIgnoreCase);
+                SetResult(differs ? UpdateStatus.UpdateAvailable : UpdateStatus.UpToDate, cleanRemote);
             }
             catch
             {

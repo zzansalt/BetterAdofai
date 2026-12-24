@@ -297,16 +297,21 @@ namespace BetterAdofai.Core
             }
             else if (IsFontInstalled(id))
             {
-                if (TmpFontCache.TryGetValue(id, out TMP_FontAsset cached) && cached != null)
+                if (TmpFontCache.TryGetValue(id, out TMP_FontAsset cached))
                 {
-                    return cached;
+                    if (cached != null)
+                    {
+                        return cached;
+                    }
                 }
-
-                TMP_FontAsset osTmp = TryCreateOsTmpFont(id);
-                if (osTmp != null)
+                else
                 {
+                    TMP_FontAsset osTmp = TryCreateOsTmpFont(id);
                     TmpFontCache[id] = osTmp;
-                    return osTmp;
+                    if (osTmp != null)
+                    {
+                        return osTmp;
+                    }
                 }
             }
 
