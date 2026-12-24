@@ -122,7 +122,7 @@ namespace BetterAdofai.Modules.Display
 
             int fontSize = Mathf.Clamp(settings.FontSize, 10, 64);
             int labelFontSize = Mathf.Max(10, Mathf.RoundToInt(fontSize * 0.65f));
-            float spacing = Mathf.Clamp(settings.Spacing, 32f, 160f);
+            float spacing = Mathf.Clamp(settings.Spacing, 8f, 160f);
             float totalWidth = spacing * (Slots.Length - 1);
             float height = settings.ShowLabels ? fontSize + labelFontSize + 14f : fontSize + 10f;
             rootRect.sizeDelta = new Vector2(totalWidth + spacing, height);

@@ -305,17 +305,17 @@ namespace BetterAdofai.Modules.Display
                 _viewsDirty = true;
             }
 
-            float offsetY = DrawFloatField(theme, Loc.T("display.item.offset_y"), jc.OffsetY, 0f, 540f);
+            float offsetY = DrawFloatField(theme, Loc.T("display.item.offset_y"), jc.OffsetY, -40f, 540f);
             if (!Mathf.Approximately(offsetY, jc.OffsetY))
             {
                 jc.OffsetY = offsetY;
                 _viewsDirty = true;
             }
 
-            float spacing = DrawFloatField(theme, Loc.T("display.judge.spacing"), jc.Spacing, 32f, 160f);
+            float spacing = DrawFloatField(theme, Loc.T("display.judge.spacing"), jc.Spacing, 8f, 160f);
             if (!Mathf.Approximately(spacing, jc.Spacing))
             {
-                jc.Spacing = Mathf.Clamp(spacing, 32f, 160f);
+                jc.Spacing = Mathf.Clamp(spacing, 8f, 160f);
                 _viewsDirty = true;
             }
 

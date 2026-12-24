@@ -57,21 +57,21 @@ namespace BetterAdofai.Modules.Display
     public sealed class JudgementCounterSettings
     {
         public bool Enabled { get; set; }
-        public bool ShowLabels { get; set; } = true;
+        public bool ShowLabels { get; set; }
         public float OffsetX { get; set; }
-        public float OffsetY { get; set; } = 28f;
-        public int FontSize { get; set; } = 20;
-        public float Spacing { get; set; } = 68f;
+        public float OffsetY { get; set; }
+        public int FontSize { get; set; } = 16;
+        public float Spacing { get; set; } = 24f;
         public bool Outline { get; set; } = true;
         public bool Shadow { get; set; }
 
         public void ResetDefaults()
         {
-            ShowLabels = true;
+            ShowLabels = false;
             OffsetX = 0f;
-            OffsetY = 28f;
-            FontSize = 20;
-            Spacing = 68f;
+            OffsetY = 0f;
+            FontSize = 16;
+            Spacing = 24f;
             Outline = true;
             Shadow = false;
         }
