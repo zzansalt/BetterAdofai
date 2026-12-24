@@ -90,6 +90,7 @@ namespace BetterAdofai.Modules.Display
         private readonly JudgementCounterView _judgementCounter = new JudgementCounterView();
         private readonly List<DisplayView> _views = new List<DisplayView>();
         private readonly HashSet<int> _expandedIndices = new HashSet<int>();
+        private readonly Dictionary<string, string> _floatInputBuffers = new Dictionary<string, string>();
 
         private int _subTab;
         private bool _viewsDirty = true;
@@ -222,6 +223,7 @@ namespace BetterAdofai.Modules.Display
 
             GUILayout.Space(4f);
             GUILayout.BeginHorizontal();
+            GUI.enabled = OverlayRoot != null;
             if (GUILayout.Button(
                 _editor.IsEditing ? Loc.T("display.edit_pos_close") : Loc.T("display.edit_pos_open"),
                 theme.ButtonOn))
@@ -235,6 +237,7 @@ namespace BetterAdofai.Modules.Display
                     _editor.Enter(OverlayRoot, Settings.Items, _views, FontManager.GetTmpFont(GetGlobalFontId()));
                 }
             }
+            GUI.enabled = true;
 
             if (GUILayout.Button(
                 _showPlaceholders ? Loc.T("display.placeholders_hide") : Loc.T("display.placeholders_show"),
@@ -249,6 +252,7 @@ namespace BetterAdofai.Modules.Display
             {
                 Settings.ResetToDefaultPresets();
                 _expandedIndices.Clear();
+                _floatInputBuffers.Clear();
                 _viewsDirty = true;
             }
             GUILayout.EndHorizontal();
@@ -299,21 +303,21 @@ namespace BetterAdofai.Modules.Display
 
             GUILayout.Box(GUIContent.none, theme.Divider, GUILayout.ExpandWidth(true));
 
-            float offsetX = DrawFloatField(theme, Loc.T("display.item.offset_x"), jc.OffsetX, -960f, 960f);
+            float offsetX = DrawFloatField(theme, "jc_x", Loc.T("display.item.offset_x"), jc.OffsetX, -960f, 960f);
             if (!Mathf.Approximately(offsetX, jc.OffsetX))
             {
                 jc.OffsetX = offsetX;
                 _viewsDirty = true;
             }
 
-            float offsetY = DrawFloatField(theme, Loc.T("display.item.offset_y"), jc.OffsetY, -40f, 540f);
+            float offsetY = DrawFloatField(theme, "jc_y", Loc.T("display.item.offset_y"), jc.OffsetY, -40f, 540f);
             if (!Mathf.Approximately(offsetY, jc.OffsetY))
             {
                 jc.OffsetY = offsetY;
                 _viewsDirty = true;
             }
 
-            float spacing = DrawFloatField(theme, Loc.T("display.judge.spacing"), jc.Spacing, 2f, 80f);
+            float spacing = DrawFloatField(theme, "jc_sp", Loc.T("display.judge.spacing"), jc.Spacing, 2f, 80f);
             if (!Mathf.Approximately(spacing, jc.Spacing))
             {
                 jc.Spacing = Mathf.Clamp(spacing, 2f, 80f);
@@ -359,6 +363,7 @@ namespace BetterAdofai.Modules.Display
             if (GUILayout.Button(Loc.T("common.default"), theme.Button))
             {
                 jc.ResetDefaults();
+                _floatInputBuffers.Clear();
                 _viewsDirty = true;
             }
             GUILayout.EndHorizontal();
@@ -436,7 +441,7 @@ namespace BetterAdofai.Modules.Display
                 if (expanded)
                 {
                     GUILayout.BeginVertical(theme.ListContainer);
-                    DrawItemEditor(ui, theme, item);
+                    DrawItemEditor(ui, theme, item, i);
                     GUILayout.EndVertical();
                 }
 
@@ -448,6 +453,7 @@ namespace BetterAdofai.Modules.Display
             {
                 Settings.Items.RemoveAt(removeIndex);
                 _expandedIndices.Clear();
+                _floatInputBuffers.Clear();
                 _viewsDirty = true;
             }
             else if (moveFrom >= 0 && moveTo >= 0)
@@ -456,11 +462,12 @@ namespace BetterAdofai.Modules.Display
                 Settings.Items[moveFrom] = Settings.Items[moveTo];
                 Settings.Items[moveTo] = moved;
                 _expandedIndices.Clear();
+                _floatInputBuffers.Clear();
                 _viewsDirty = true;
             }
         }
 
-        private void DrawItemEditor(SettingsWindow ui, SettingsTheme theme, DisplayItem item)
+        private void DrawItemEditor(SettingsWindow ui, SettingsTheme theme, DisplayItem item, int index)
         {
             string name = DrawTextField(theme, Loc.T("display.item.name"), item.Name);
             if (name != item.Name)
@@ -485,14 +492,14 @@ namespace BetterAdofai.Modules.Display
             GUILayout.FlexibleSpace();
             GUILayout.EndHorizontal();
 
-            float offsetX = DrawFloatField(theme, Loc.T("display.item.offset_x"), item.OffsetX, -960f, 960f);
+            float offsetX = DrawFloatField(theme, $"item_{index}_x", Loc.T("display.item.offset_x"), item.OffsetX, -960f, 960f);
             if (!Mathf.Approximately(offsetX, item.OffsetX))
             {
                 item.OffsetX = offsetX;
                 _viewsDirty = true;
             }
 
-            float offsetY = DrawFloatField(theme, Loc.T("display.item.offset_y"), item.OffsetY, -540f, 540f);
+            float offsetY = DrawFloatField(theme, $"item_{index}_y", Loc.T("display.item.offset_y"), item.OffsetY, -540f, 540f);
             if (!Mathf.Approximately(offsetY, item.OffsetY))
             {
                 item.OffsetY = offsetY;
@@ -555,19 +562,48 @@ namespace BetterAdofai.Modules.Display
             return result;
         }
 
-        private static float DrawFloatField(SettingsTheme theme, string label, float value, float min, float max)
+        private float DrawFloatField(SettingsTheme theme, string fieldKey, string label, float value, float min, float max)
         {
+            string controlName = "BA_Float_" + fieldKey;
+            bool isFocused = string.Equals(GUI.GetNameOfFocusedControl(), controlName, StringComparison.Ordinal);
+
+            if (!_floatInputBuffers.TryGetValue(fieldKey, out string text) || !isFocused)
+            {
+                text = Mathf.RoundToInt(value).ToString();
+                _floatInputBuffers[fieldKey] = text;
+            }
+
             GUILayout.BeginHorizontal();
             GUILayout.Label(label, theme.RowName, GUILayout.Width(88f));
             GUILayout.BeginVertical();
             GUILayout.Space(8f);
-            float slider = GUILayout.HorizontalSlider(value, min, max, GUILayout.Width(180f));
+            float slider = GUILayout.HorizontalSlider(Mathf.Clamp(value, min, max), min, max, GUILayout.Width(180f));
             GUILayout.EndVertical();
-            string input = GUILayout.TextField(Mathf.RoundToInt(slider).ToString(), theme.InputField, GUILayout.Width(72f));
+
+            bool sliderMoved = !Mathf.Approximately(slider, Mathf.Clamp(value, min, max));
+            if (sliderMoved)
+            {
+                float rounded = Mathf.Round(slider);
+                _floatInputBuffers[fieldKey] = Mathf.RoundToInt(rounded).ToString();
+                text = _floatInputBuffers[fieldKey];
+                value = rounded;
+            }
+
+            GUI.SetNextControlName(controlName);
+            string nextText = GUILayout.TextField(text, theme.InputField, GUILayout.Width(72f));
             GUILayout.FlexibleSpace();
             GUILayout.EndHorizontal();
 
-            return float.TryParse(input, out float parsed) ? parsed : slider;
+            if (!sliderMoved && nextText != text)
+            {
+                _floatInputBuffers[fieldKey] = nextText;
+                if (float.TryParse(nextText, out float parsed))
+                {
+                    value = parsed;
+                }
+            }
+
+            return value;
         }
 
         private void AddItem(DisplayItem item)
@@ -579,6 +615,7 @@ namespace BetterAdofai.Modules.Display
 
         private void MarkViewsDirty()
         {
+            _floatInputBuffers.Clear();
             _viewsDirty = true;
         }
 

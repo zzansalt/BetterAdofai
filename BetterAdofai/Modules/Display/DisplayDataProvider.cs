@@ -356,14 +356,33 @@ namespace BetterAdofai.Modules.Display
 
         private static string GetCustomLevelHash()
         {
-            var game = scnGame.instance;
-            if (game != null && game.levelData != null)
+            if (ADOBase.isLevelEditor)
             {
-                string hash = game.levelData.Hash;
-                if (!string.IsNullOrEmpty(hash))
+                return null;
+            }
+
+            try
+            {
+                var game = scnGame.instance;
+                if (game != null && game.levelData != null)
                 {
-                    return hash;
+                    if (string.IsNullOrEmpty(game.levelData.author) &&
+                        string.IsNullOrEmpty(game.levelData.artist) &&
+                        string.IsNullOrEmpty(game.levelData.song))
+                    {
+                        return null;
+                    }
+
+                    string hash = game.levelData.Hash;
+                    if (!string.IsNullOrEmpty(hash))
+                    {
+                        return hash;
+                    }
                 }
+            }
+            catch
+            {
+                // Ignore uninitialized or unsaved levelData hash errors.
             }
 
             return null;
@@ -371,13 +390,18 @@ namespace BetterAdofai.Modules.Display
 
         private static string GetLevelKey()
         {
+            var game = scnGame.instance;
+            if (ADOBase.isLevelEditor)
+            {
+                return "editor:" + (game != null && !string.IsNullOrEmpty(game.levelPath) ? game.levelPath : "unsaved");
+            }
+
             string customHash = GetCustomLevelHash();
             if (!string.IsNullOrEmpty(customHash))
             {
                 return "custom:" + customHash;
             }
 
-            var game = scnGame.instance;
             if (game != null && !string.IsNullOrEmpty(game.levelPath))
             {
                 return "custompath:" + game.levelPath;
@@ -438,12 +462,32 @@ namespace BetterAdofai.Modules.Display
         {
             try
             {
+                var trackers = scrMistakesManager.marginTrackers;
+                if (trackers != null && trackers.Length > 0)
+                {
+                    int totalPlayerHits = 0;
+                    for (int i = 0; i < trackers.Length; i++)
+                    {
+                        if (trackers[i] != null)
+                        {
+                            totalPlayerHits += trackers[i].GetHits(HitMarginHelper.PlayerHitMarginTypes);
+                        }
+                    }
+
+                    // 첫 타일 판정 전에는 Reset()이 percentAcc/XAcc를 초기화하지 않으므로 100%로 표시합니다.
+                    if (totalPlayerHits == 0)
+                    {
+                        AccuracyPercent = 100f;
+                        XAccuracyPercent = 100f;
+                        return;
+                    }
+                }
+
                 float rawAcc = mm.percentAcc;
                 float rawXAcc = mm.percentXAcc;
 
                 // 바닐라 공식 맵 체크포인트 재진입 버그(playerHitMarginCount 누락 또는 미계산 0%) 시
                 // 게임 내부 상태를 수정하지 않고 표시용 정확도만 읽기 전용으로 계산합니다.
-                var trackers = scrMistakesManager.marginTrackers;
                 if (trackers != null && trackers.Length == 1 && trackers[0] != null)
                 {
                     var tracker = trackers[0];

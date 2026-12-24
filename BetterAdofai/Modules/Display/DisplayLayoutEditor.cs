@@ -213,6 +213,12 @@ namespace BetterAdofai.Modules.Display
                 return;
             }
 
+            // 편집 중 UMM 창을 다시 연 경우 뒤쪽 오버레이가 클릭·휠을 가로채지 않게 일시 정지합니다.
+            if (UnityModManager.UI.Instance != null && UnityModManager.UI.Instance.Opened)
+            {
+                return;
+            }
+
             for (int i = 0; i < views.Count; i++)
             {
                 var view = views[i];
