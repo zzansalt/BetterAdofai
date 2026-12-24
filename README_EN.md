@@ -1,4 +1,4 @@
-# [DOWNLOAD](https://github.com/zzansalt/BetterAdofai/releases/download/v1.0.1/BetterAdofai-v1.0.1.zip)
+# [DOWNLOAD](https://github.com/zzansalt/BetterAdofai/releases/download/v1.0.2/BetterAdofai-v1.0.2.zip)
 
 # BetterAdofai
 
