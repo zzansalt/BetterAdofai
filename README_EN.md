@@ -12,6 +12,10 @@ An all-in-one mod for *A Dance of Fire and Ice*
 
 ## Features
 
+### Gameplay
+- **Auto Retry**: Automatically restarts upon failing
+- **Quick Restart**: Immediately restarts when pressing the bound hotkey
+
 ### Display
 - **Position & Size Editor** overlay
   - Drag to move and resize via corner handle or mouse wheel
