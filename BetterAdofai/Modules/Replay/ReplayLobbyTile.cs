@@ -42,20 +42,20 @@ namespace BetterAdofai.Modules.Replay
         private const string TileObjectName = "BetterAdofai_ReplayPortalTile";
         private const string LabelObjectName = "BetterAdofai_ReplayPortalLabel";
 
-        // 후보 오프셋 (editorFloor 기준 타일 그리드 단위): 위/오른쪽/왼쪽/아래 순으로 비어 있는 인접 칸 탐색
+        // 후보 오프셋 (editorFloor 기준 타일 그리드 단위): (0, +1)의 오른쪽 한 칸인 (+1, +1)을 1순위로 배치
         private static readonly Vector2[] CandidateOffsets =
         {
+            new Vector2(1f, 1f),
+            new Vector2(1f, 2f),
             new Vector2(0f, 1f),
+            new Vector2(-1f, 1f),
+            new Vector2(2f, 1f),
             new Vector2(1f, 0f),
             new Vector2(-1f, 0f),
             new Vector2(0f, -1f),
-            new Vector2(1f, 1f),
-            new Vector2(-1f, 1f),
             new Vector2(2f, 0f),
             new Vector2(-2f, 0f),
-            new Vector2(0f, 2f),
-            new Vector2(2f, 1f),
-            new Vector2(-2f, 1f)
+            new Vector2(0f, 2f)
         };
 
         private static GameObject _spawnedTile;
@@ -110,7 +110,7 @@ namespace BetterAdofai.Modules.Replay
                     }
                 }
 
-                // 라벨 복제 (editorText가 있으면 동일 스타일로 배치)
+                // 라벨 복제 (editorText가 있으면 동일 스타일로 배치하되, 자동 번역 덮어쓰기 컴포넌트 제거)
                 if (levelSelect.editorText != null)
                 {
                     Vector3 textOffset = levelSelect.editorText.transform.position - templateFloorObj.transform.position;
@@ -120,6 +120,7 @@ namespace BetterAdofai.Modules.Replay
                         levelSelect.editorText.transform.rotation,
                         levelSelect.editorText.transform.parent);
                     _spawnedLabel.name = LabelObjectName;
+                    StripTextLocalizers(_spawnedLabel);
                     _spawnedLabel.SetActive(true);
 
                     ApplyLabelText(_spawnedLabel, Loc.T("replay.lobby_tile"));
@@ -260,6 +261,33 @@ namespace BetterAdofai.Modules.Replay
             }
 
             return false;
+        }
+
+        private static void StripTextLocalizers(GameObject labelObj)
+        {
+            if (labelObj == null)
+            {
+                return;
+            }
+
+            var behaviours = labelObj.GetComponentsInChildren<MonoBehaviour>(true);
+            for (int i = 0; i < behaviours.Length; i++)
+            {
+                var comp = behaviours[i];
+                if (comp == null || comp is Text || comp is TMPro.TMP_Text || comp is Shadow || comp is Outline)
+                {
+                    continue;
+                }
+
+                string typeName = comp.GetType().Name;
+                if (typeName.IndexOf("TextChanger", StringComparison.OrdinalIgnoreCase) >= 0 ||
+                    typeName.IndexOf("Localiz", StringComparison.OrdinalIgnoreCase) >= 0 ||
+                    typeName.IndexOf("Language", StringComparison.OrdinalIgnoreCase) >= 0)
+                {
+                    comp.enabled = false;
+                    UnityEngine.Object.Destroy(comp);
+                }
+            }
         }
 
         private static void ApplyLabelText(GameObject labelObj, string text)

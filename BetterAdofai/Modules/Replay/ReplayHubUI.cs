@@ -81,6 +81,9 @@ namespace BetterAdofai.Modules.Replay
         private string _relinkPathInput = string.Empty;
         private string _statusMessage;
         private Texture2D _backdropTex;
+        private GUIStyle _judgeLabelStyle;
+        private GUIStyle _judgeValueStyle;
+        private Font _cachedJudgeFont;
 
         // 영상 내보내기 구간 입력 버퍼
         private string _clipStartInput = "0";
@@ -289,7 +292,7 @@ namespace BetterAdofai.Modules.Replay
 
             GUILayout.BeginVertical(isSelected ? theme.SubTabPanel : theme.ItemCard);
             GUILayout.BeginHorizontal();
-            string title = h.GetDisplayTitle();
+            string title = h.GetFormattedDisplayName(entry.RecordedAtLocal);
             if (GUILayout.Button(title, isSelected ? theme.ListOn : theme.ListOff, GUILayout.ExpandWidth(true)))
             {
                 _selectedPath = entry.FilePath;
@@ -303,12 +306,11 @@ namespace BetterAdofai.Modules.Replay
                 : string.Format(CultureInfo.InvariantCulture, "FAIL {0:0.0}%", h.ProgressPercent);
             string meta = string.Format(
                 CultureInfo.InvariantCulture,
-                "{0}  ·  {1}  ·  X-ACC {2:0.00}%  ·  {3:0.##}x  ·  {4:MM-dd HH:mm}",
+                "{0}  ·  {1}  ·  X-ACC {2:0.00}%  ·  {3:0.##}x",
                 FormatSource(h.SourceType),
                 resultTag,
                 h.XAccuracyPercent,
-                h.SpeedMultiplier,
-                entry.RecordedAtLocal);
+                h.SpeedMultiplier);
             GUILayout.Label(meta, theme.RowDesc);
             GUILayout.EndVertical();
         }
@@ -340,15 +342,17 @@ namespace BetterAdofai.Modules.Replay
 
             GUILayout.Space(8f);
 
-            // 9종 판정 분포
+            // 9종 판정 분포 (라벨과 수치를 동일한 중앙 정렬 컬럼으로 배치)
+            EnsureJudgementStyles(theme);
             GUILayout.BeginVertical(theme.ItemCard);
             GUILayout.Label(Loc.T("replay.compare.judgements"), theme.SectionLabel);
+            GUILayout.Space(4f);
             GUILayout.BeginHorizontal();
             for (int i = 0; i < 9; i++)
             {
-                GUILayout.BeginVertical();
-                GUILayout.Label(Loc.T(JudgementLabelKeys[i]), theme.RowDesc);
-                GUILayout.Label(h.JudgementCounts[i].ToString(CultureInfo.InvariantCulture), theme.Value);
+                GUILayout.BeginVertical(GUILayout.ExpandWidth(true));
+                GUILayout.Label(Loc.T(JudgementLabelKeys[i]), _judgeLabelStyle, GUILayout.ExpandWidth(true));
+                GUILayout.Label(h.JudgementCounts[i].ToString(CultureInfo.InvariantCulture), _judgeValueStyle, GUILayout.ExpandWidth(true));
                 GUILayout.EndVertical();
             }
             GUILayout.EndHorizontal();
@@ -877,6 +881,25 @@ namespace BetterAdofai.Modules.Replay
             {
                 // Ignore shell launch error.
             }
+        }
+
+        private void EnsureJudgementStyles(SettingsTheme theme)
+        {
+            if (_judgeLabelStyle != null && _judgeValueStyle != null && _cachedJudgeFont == theme.RowDesc.font &&
+                _judgeLabelStyle.fontSize == theme.RowDesc.fontSize && _judgeValueStyle.fontSize == theme.Value.fontSize)
+            {
+                return;
+            }
+
+            _cachedJudgeFont = theme.RowDesc.font;
+            _judgeLabelStyle = new GUIStyle(theme.RowDesc)
+            {
+                alignment = TextAnchor.MiddleCenter
+            };
+            _judgeValueStyle = new GUIStyle(theme.Value)
+            {
+                alignment = TextAnchor.MiddleCenter
+            };
         }
 
         private void EnsureBackdrop()

@@ -91,7 +91,7 @@ namespace BetterAdofai.Modules.Replay
             string targetPath = !string.IsNullOrWhiteSpace(data.FilePath) &&
                 string.Equals(Path.GetDirectoryName(data.FilePath), directory, StringComparison.OrdinalIgnoreCase)
                 ? data.FilePath
-                : Path.Combine(directory, fileName);
+                : EnsureUniqueFilePath(directory, fileName);
 
             string tempPath = targetPath + ".tmp";
 
@@ -348,21 +348,44 @@ namespace BetterAdofai.Modules.Replay
 
         private static string BuildSafeFileName(ReplayHeader header)
         {
-            string stamp = DateTime.Now.ToString("yyyyMMdd_HHmmss", CultureInfo.InvariantCulture);
-            string title = SanitizeFileNameSegment(header.GetDisplayTitle());
-            if (title.Length > 36)
+            DateTime stampTime = DateTime.Now;
+            if (!string.IsNullOrEmpty(header.RecordedAtUtc) &&
+                DateTime.TryParse(header.RecordedAtUtc, CultureInfo.InvariantCulture, DateTimeStyles.RoundtripKind, out DateTime parsed))
             {
-                title = title.Substring(0, 36).Trim();
+                stampTime = parsed.ToLocalTime();
             }
 
-            string tag = header.Result == ReplayResult.Cleared
-                ? "CLR"
-                : string.Format(CultureInfo.InvariantCulture, "{0:0}pct", header.ProgressPercent);
-            string shortId = !string.IsNullOrEmpty(header.Id) && header.Id.Length >= 6
-                ? header.Id.Substring(0, 6)
-                : Guid.NewGuid().ToString("N").Substring(0, 6);
+            // Windows 파일명에 ':'가 불가하므로 시간 구분자는 '-'로 저장하고, UI 표시에는 'yyyyMMdd HH:mm:ss 맵 이름'을 사용합니다.
+            string stamp = stampTime.ToString("yyyyMMdd HH-mm-ss", CultureInfo.InvariantCulture);
+            string title = SanitizeFileNameSegment(header.GetDisplayTitle());
+            if (title.Length > 48)
+            {
+                title = title.Substring(0, 48).Trim();
+            }
 
-            return $"{stamp}_{title}_{tag}_{shortId}{FileExtension}";
+            return $"{stamp} {title}{FileExtension}";
+        }
+
+        private static string EnsureUniqueFilePath(string directory, string fileName)
+        {
+            string candidate = Path.Combine(directory, fileName);
+            if (!File.Exists(candidate))
+            {
+                return candidate;
+            }
+
+            string stem = Path.GetFileNameWithoutExtension(fileName);
+            string ext = Path.GetExtension(fileName);
+            for (int n = 2; n < 1000; n++)
+            {
+                string next = Path.Combine(directory, $"{stem} ({n}){ext}");
+                if (!File.Exists(next))
+                {
+                    return next;
+                }
+            }
+
+            return Path.Combine(directory, $"{stem}_{Guid.NewGuid().ToString("N").Substring(0, 6)}{ext}");
         }
 
         private static string SanitizeFileNameSegment(string raw)

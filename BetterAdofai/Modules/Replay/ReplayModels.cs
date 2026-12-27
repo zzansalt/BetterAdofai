@@ -78,12 +78,13 @@ namespace BetterAdofai.Modules.Replay
         {
             if (!string.IsNullOrWhiteSpace(Song))
             {
-                return !string.IsNullOrWhiteSpace(Artist) ? $"{Song} - {Artist}" : Song;
+                string trimmedSong = Song.Trim();
+                return !string.IsNullOrWhiteSpace(Artist) ? $"{trimmedSong} - {Artist.Trim()}" : trimmedSong;
             }
 
             if (!string.IsNullOrWhiteSpace(WorldString))
             {
-                return WorldString;
+                return WorldString.Trim();
             }
 
             if (!string.IsNullOrWhiteSpace(LevelPath))
@@ -91,7 +92,15 @@ namespace BetterAdofai.Modules.Replay
                 return System.IO.Path.GetFileNameWithoutExtension(LevelPath);
             }
 
-            return !string.IsNullOrWhiteSpace(SceneName) ? SceneName : "Untitled";
+            return !string.IsNullOrWhiteSpace(SceneName) ? SceneName.Trim() : "Untitled";
+        }
+
+        public string GetFormattedDisplayName(DateTime recordedLocal)
+        {
+            string stamp = recordedLocal != DateTime.MinValue
+                ? recordedLocal.ToString("yyyyMMdd HH:mm:ss", System.Globalization.CultureInfo.InvariantCulture)
+                : DateTime.Now.ToString("yyyyMMdd HH:mm:ss", System.Globalization.CultureInfo.InvariantCulture);
+            return $"{stamp} {GetDisplayTitle()}";
         }
     }
 

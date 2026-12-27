@@ -69,11 +69,15 @@ namespace BetterAdofai.Modules.Replay
 
             HandleKeyCapture();
 
-            // 리플레이 허브 바로 열기
+            // 리플레이 허브 바로 열기 (클릭 시 UMM 설정창 자동 닫기)
             GUILayout.BeginVertical(theme.Section);
             ui.BeginRow(Loc.T("replay.hub.shortcut"), Loc.T("replay.hub.shortcut_desc"));
             if (GUILayout.Button(Loc.T("replay.hub.open_btn"), theme.ButtonOn))
             {
+                if (UnityModManager.UI.Instance != null && UnityModManager.UI.Instance.Opened)
+                {
+                    UnityModManager.UI.Instance.ToggleWindow(false);
+                }
                 ReplayHubUI.Open();
             }
             ui.EndRow();
