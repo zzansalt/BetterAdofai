@@ -233,13 +233,18 @@ namespace BetterAdofai.Modules.Replay
                 }
 
                 float offsetMs = 0f;
-                if (_lastHitErrorSeqId == seqId && Math.Abs(songPos - _lastHitErrorTime) < 0.15d)
+                if ((_lastHitErrorSeqId == seqId || _lastHitErrorSeqId == seqId - 1) &&
+                    Math.Abs(songPos - _lastHitErrorTime) < 0.08d)
                 {
                     offsetMs = _lastHitErrorMs;
                 }
                 else if (floor != null)
                 {
-                    offsetMs = ComputeSignedOffsetMs(conductor, floor, planet, 0f);
+                    // SwitchChosen 이후 currFloor가 다음 타일로 넘어간 상태일 수 있어 직전 타일 기준으로 계산합니다.
+                    scrFloor refFloor = floor.prevfloor != null && Math.Abs(songPos - floor.prevfloor.entryTime) < Math.Abs(songPos - floor.entryTime)
+                        ? floor.prevfloor
+                        : floor;
+                    offsetMs = ComputeSignedOffsetMs(conductor, refFloor, planet, 0f);
                 }
 
                 ReplayEventType evType = hit == HitMargin.FailMiss
@@ -552,34 +557,27 @@ namespace BetterAdofai.Modules.Replay
             }
 
             var game = scnGame.instance;
+            bool isOfficialCourse = !ADOBase.isLevelEditor &&
+                (ADOBase.isOfficialLevel || ADOBase.isInternalLevel || !ADOBase.isScnGame);
+
             if (ADOBase.isLevelEditor)
             {
                 h.SourceType = ReplaySourceType.Editor;
                 PopulateCustomMetadata(h, data.Body, game, allowEmbedIfUnsaved: true);
                 h.MapKey = BuildMapKey(h);
             }
-            else if (game != null && (ADOBase.customLevel != null || !string.IsNullOrEmpty(game.levelPath)))
+            else if (isOfficialCourse)
             {
-                h.SourceType = ReplaySourceType.Custom;
-                PopulateCustomMetadata(h, data.Body, game, allowEmbedIfUnsaved: false);
+                h.SourceType = ReplaySourceType.Official;
+                h.WorldIndex = scrController.currentWorld;
+                h.WorldString = ResolveOfficialCourseId(h.SceneName);
+                h.Song = ResolveOfficialCourseTitle(h.WorldString, ctrl);
                 h.MapKey = BuildMapKey(h);
             }
             else
             {
-                h.SourceType = ReplaySourceType.Official;
-                h.WorldString = scrController.currentWorldString ?? string.Empty;
-                h.WorldIndex = scrController.currentWorld;
-                try
-                {
-                    h.Song = !string.IsNullOrEmpty(h.WorldString)
-                        ? ADOBase.GetLocalizedLevelName(h.WorldString)
-                        : h.SceneName;
-                }
-                catch
-                {
-                    h.Song = !string.IsNullOrEmpty(h.WorldString) ? h.WorldString : h.SceneName;
-                }
-
+                h.SourceType = ReplaySourceType.Custom;
+                PopulateCustomMetadata(h, data.Body, game, allowEmbedIfUnsaved: false);
                 h.MapKey = BuildMapKey(h);
             }
 
@@ -737,6 +735,56 @@ namespace BetterAdofai.Modules.Replay
             }
 
             return true;
+        }
+
+        private static string ResolveOfficialCourseId(string sceneName)
+        {
+            if (ADOBase.isInternalLevel && !string.IsNullOrWhiteSpace(GCS.internalLevelName))
+            {
+                return GCS.internalLevelName.Trim();
+            }
+
+            if (!string.IsNullOrWhiteSpace(sceneName) &&
+                !string.Equals(sceneName, "scnGame", StringComparison.OrdinalIgnoreCase))
+            {
+                return sceneName.Trim();
+            }
+
+            return (scrController.currentWorldString ?? string.Empty).Trim();
+        }
+
+        private static string ResolveOfficialCourseTitle(string courseId, scrController ctrl)
+        {
+            if (!string.IsNullOrWhiteSpace(courseId))
+            {
+                try
+                {
+                    string localized = ADOBase.GetLocalizedLevelName(courseId);
+                    if (!string.IsNullOrWhiteSpace(localized))
+                    {
+                        return localized.Trim();
+                    }
+                }
+                catch
+                {
+                    // Fall back to controller levelName below.
+                }
+            }
+
+            if (ctrl != null)
+            {
+                if (!string.IsNullOrWhiteSpace(ctrl.levelName))
+                {
+                    return StripRichText(ctrl.levelName);
+                }
+
+                if (!string.IsNullOrWhiteSpace(ctrl.originalLevelName))
+                {
+                    return StripRichText(ctrl.originalLevelName);
+                }
+            }
+
+            return !string.IsNullOrWhiteSpace(courseId) ? courseId : "Official";
         }
 
         private static string BuildMapKey(ReplayHeader h)

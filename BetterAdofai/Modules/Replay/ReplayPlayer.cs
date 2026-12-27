@@ -228,14 +228,21 @@ namespace BetterAdofai.Modules.Replay
             {
                 if (h.SourceType == ReplaySourceType.Official)
                 {
+                    string courseId = ResolveOfficialLaunchTarget(h);
                     var ctrl = scrController.instance;
-                    if (ctrl != null && !string.IsNullOrWhiteSpace(h.WorldString))
+
+                    if (ctrl != null && !string.IsNullOrWhiteSpace(courseId) && courseId.Contains("-"))
                     {
-                        ctrl.EnterLevel(h.WorldString, GCS.speedTrialMode);
+                        ctrl.EnterLevel(courseId, GCS.speedTrialMode);
                     }
-                    else if (!string.IsNullOrWhiteSpace(h.SceneName))
+                    else if (!string.IsNullOrWhiteSpace(h.SceneName) &&
+                             !string.Equals(h.SceneName, "scnGame", StringComparison.OrdinalIgnoreCase))
                     {
                         SceneManager.LoadScene(h.SceneName);
+                    }
+                    else if (ctrl != null && !string.IsNullOrWhiteSpace(courseId))
+                    {
+                        ctrl.EnterLevel(courseId, GCS.speedTrialMode);
                     }
                     else
                     {
@@ -912,6 +919,23 @@ namespace BetterAdofai.Modules.Replay
                 }
             }
             return lo;
+        }
+
+        private static string ResolveOfficialLaunchTarget(ReplayHeader h)
+        {
+            // 과거 저장본에서 WorldString이 "1"처럼 월드만 저장된 경우 SceneName("1-X", "1-2")을 우선 사용합니다.
+            if (!string.IsNullOrWhiteSpace(h.WorldString) && h.WorldString.Contains("-"))
+            {
+                return h.WorldString.Trim();
+            }
+
+            if (!string.IsNullOrWhiteSpace(h.SceneName) &&
+                !string.Equals(h.SceneName, "scnGame", StringComparison.OrdinalIgnoreCase))
+            {
+                return h.SceneName.Trim();
+            }
+
+            return (h.WorldString ?? string.Empty).Trim();
         }
 
         private static string WriteTempEmbeddedLevel(ReplayData data)
