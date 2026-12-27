@@ -5,10 +5,24 @@ using System.Globalization;
 using System.IO;
 using System.Text;
 using BetterAdofai.Core;
+using HarmonyLib;
 using UnityEngine;
 
 namespace BetterAdofai.Modules.Replay
 {
+    [ModulePatch(typeof(ReplayModule))]
+    [HarmonyPatch(typeof(scrConductor), "Update")]
+    internal static class ReplayOfflineRenderClockPatch
+    {
+        private static void Postfix(scrConductor __instance)
+        {
+            if (ReplayVideoExporter.IsExporting)
+            {
+                ReplayVideoExporter.OverrideConductorForOfflineCapture(__instance);
+            }
+        }
+    }
+
     public sealed class ReplayVideoExportJob
     {
         public ReplayVideoFormat Format = ReplayVideoFormat.Mp4H264;
@@ -57,19 +71,49 @@ namespace BetterAdofai.Modules.Replay
         private static float _paddingRemaining;
         private static int _capturedFrames;
         private static double _startSongPos;
+        private static double _renderSongPos;
+        private static float _renderPitch = 1f;
+        private static int _lastClockFrame = -1;
         private static double _targetDuration;
         private static int _prevCaptureFramerate;
         private static bool _abortRequested;
         private static string _lastError;
 
+        private static string _cachedFfmpegInput;
+        private static string _cachedFfmpegResolved;
+        private static float _nextFfmpegProbeTime;
+
         public static bool IsExporting { get; private set; }
         public static int CapturedFrames => _capturedFrames;
+        public static double CurrentRenderSongPos => _renderSongPos;
         public static float Progress01 { get; private set; }
         public static string OutputPath => _outputPath;
         public static string LastError => _lastError;
         public static bool ShowProgressBarOverlay => IsExporting && _job != null && _job.ShowProgressBar;
 
         public static string FindFfmpegExecutable(string configuredPath)
+        {
+            string normalizedInput = (configuredPath ?? string.Empty).Trim();
+            if (string.Equals(_cachedFfmpegInput, normalizedInput, StringComparison.Ordinal))
+            {
+                if (!string.IsNullOrEmpty(_cachedFfmpegResolved) && File.Exists(_cachedFfmpegResolved))
+                {
+                    return _cachedFfmpegResolved;
+                }
+
+                if (string.IsNullOrEmpty(_cachedFfmpegResolved) && Time.unscaledTime < _nextFfmpegProbeTime)
+                {
+                    return null;
+                }
+            }
+
+            _cachedFfmpegInput = normalizedInput;
+            _cachedFfmpegResolved = ProbeFfmpegExecutable(normalizedInput);
+            _nextFfmpegProbeTime = Time.unscaledTime + 3f;
+            return _cachedFfmpegResolved;
+        }
+
+        private static string ProbeFfmpegExecutable(string configuredPath)
         {
             if (!string.IsNullOrWhiteSpace(configuredPath))
             {
@@ -120,7 +164,7 @@ namespace BetterAdofai.Modules.Replay
             string outputPath,
             string tempAudioWavPath,
             double audioStartSeconds,
-            float playbackSpeed)
+            float effectiveAudioPitch)
         {
             bool isAlpha = job.Format == ReplayVideoFormat.MovOverlayAlpha;
             string pixIn = isAlpha ? "rgba" : "rgb24";
@@ -135,7 +179,7 @@ namespace BetterAdofai.Modules.Replay
             bool hasAudio = job.IncludeAudio && !isAlpha && !string.IsNullOrEmpty(tempAudioWavPath) && File.Exists(tempAudioWavPath);
             if (hasAudio)
             {
-                if (audioStartSeconds > 0.01d)
+                if (audioStartSeconds > 0.005d)
                 {
                     sb.AppendFormat(CultureInfo.InvariantCulture, "-ss {0:F3} ", audioStartSeconds);
                 }
@@ -148,9 +192,22 @@ namespace BetterAdofai.Modules.Replay
             if (hasAudio)
             {
                 sb.Append("-map 0:v:0 -map 1:a:0 -shortest ");
-                if (Math.Abs(playbackSpeed - 1f) > 0.01f)
+
+                float safePitch = Math.Max(0.05f, effectiveAudioPitch);
+                var audioFilters = new StringBuilder();
+                if (Math.Abs(safePitch - 1f) > 0.01f)
                 {
-                    sb.AppendFormat(CultureInfo.InvariantCulture, "-af \"{0}\" ", BuildAtempoFilter(playbackSpeed));
+                    audioFilters.Append(BuildAtempoFilter(safePitch));
+                }
+                if (audioStartSeconds < -0.005d)
+                {
+                    int delayMs = Math.Max(1, (int)Math.Round((-audioStartSeconds / safePitch) * 1000d));
+                    if (audioFilters.Length > 0) audioFilters.Append(',');
+                    audioFilters.AppendFormat(CultureInfo.InvariantCulture, "adelay={0}:all=1", delayMs);
+                }
+                if (audioFilters.Length > 0)
+                {
+                    sb.AppendFormat(CultureInfo.InvariantCulture, "-af \"{0}\" ", audioFilters);
                 }
             }
 
@@ -221,8 +278,18 @@ namespace BetterAdofai.Modules.Replay
                 job.Fps = Mathf.Clamp(job.Fps, 15, 240);
 
                 var conductor = scrConductor.instance;
-                _startSongPos = conductor != null ? Math.Max(0d, conductor.songposition_minusi) : 0d;
+                float effectivePitch = ReplayPlayer.EffectiveAudioPitch;
+                double countdownOffset = ReplayPlayer.GetLiveCountdownOffset(conductor);
+                _startSongPos = conductor != null ? conductor.songposition_minusi : 0d;
+                _renderSongPos = _startSongPos;
+                _renderPitch = effectivePitch;
+                _lastClockFrame = Time.frameCount;
                 _targetDuration = Math.Max(1d, ReplayPlayer.TotalDuration - _startSongPos);
+
+                double audioStartSeconds = _startSongPos
+                    + (conductor != null ? conductor.addoffset : 0d)
+                    - countdownOffset
+                    + scrConductor.calibration_i * effectivePitch;
 
                 _tempAudioWavPath = null;
                 if (job.IncludeAudio && job.Format != ReplayVideoFormat.MovOverlayAlpha &&
@@ -231,7 +298,10 @@ namespace BetterAdofai.Modules.Replay
                     _tempAudioWavPath = ExportAudioClipToTempWav(conductor.song.clip);
                 }
 
-                string args = BuildFfmpegArguments(job, _outputPath, _tempAudioWavPath, _startSongPos, ReplayPlayer.PlaybackSpeed);
+                // 오프라인 프레임 캡처 중 실시간 스피커 오디오/히트사운드가 어긋나 들리지 않도록 정지합니다.
+                ReplayPlayer.SilenceLiveAudioForExport(conductor);
+
+                string args = BuildFfmpegArguments(job, _outputPath, _tempAudioWavPath, audioStartSeconds, effectivePitch);
                 var psi = new ProcessStartInfo
                 {
                     FileName = ffmpegExe,
@@ -247,6 +317,16 @@ namespace BetterAdofai.Modules.Replay
                 {
                     throw new InvalidOperationException("Failed to start ffmpeg process.");
                 }
+
+                // stderr 파이프 버퍼가 가득 차 FFmpeg/Unity 양쪽이 데드락에 빠지지 않도록 비동기로 소비합니다.
+                _ffmpegProcess.ErrorDataReceived += (_, ev) =>
+                {
+                    if (!string.IsNullOrWhiteSpace(ev.Data))
+                    {
+                        _lastError = ev.Data;
+                    }
+                };
+                _ffmpegProcess.BeginErrorReadLine();
 
                 _ffmpegStdin = _ffmpegProcess.StandardInput.BaseStream;
                 _job = job;
@@ -278,6 +358,25 @@ namespace BetterAdofai.Modules.Replay
                 ReplayRecorder.ShowToast(Loc.F("replay.video.failed", ex.Message), 4f);
                 return false;
             }
+        }
+
+        internal static void OverrideConductorForOfflineCapture(scrConductor conductor)
+        {
+            if (!IsExporting || _job == null || conductor == null)
+            {
+                return;
+            }
+
+            int frame = Time.frameCount;
+            if (frame != _lastClockFrame)
+            {
+                _lastClockFrame = frame;
+                _renderSongPos += (1d / Math.Max(1, _job.Fps)) * _renderPitch;
+            }
+
+            float pitch = _renderPitch > 0.01f ? _renderPitch : 1f;
+            conductor.dspTimeSong = conductor.dspTime - (_renderSongPos + conductor.addoffset) / pitch - scrConductor.calibration_i;
+            conductor.songposition_minusi = _renderSongPos;
         }
 
         public static void TickPlayback(scrController ctrl, scrConductor conductor)
@@ -378,6 +477,11 @@ namespace BetterAdofai.Modules.Replay
 
         private static void CaptureFullScreenFrame()
         {
+            if (Screen.width <= 0 || Screen.height <= 0)
+            {
+                return;
+            }
+
             if (_screenRt.width != Screen.width || _screenRt.height != Screen.height)
             {
                 _screenRt.Release();

@@ -183,7 +183,7 @@ namespace BetterAdofai.Modules.Replay
     {
         private static bool Prefix()
         {
-            if (ReplayPlayer.IsPlaying && (ReplayPlayer.IsPaused || ReplayPlayer.IsScrubbing))
+            if (ReplayPlayer.IsPlaying && (ReplayPlayer.IsPaused || ReplayPlayer.IsScrubbing || ReplayVideoExporter.IsExporting))
             {
                 return false;
             }
@@ -514,6 +514,17 @@ namespace BetterAdofai.Modules.Replay
         public static ReplayData CurrentReplay => _currentReplay;
         public static ReplayGhostOverlay Ghost => GhostOverlay;
         internal static ReplayOriginContext ReturnOrigin => _returnOrigin;
+        internal static float EffectiveAudioPitch => (_basePitch > 0.01f ? _basePitch : 1f) * _playbackSpeed;
+        internal static double GetLiveCountdownOffset(scrConductor conductor) => GetCountdownOffset(conductor);
+
+        internal static void SilenceLiveAudioForExport(scrConductor conductor)
+        {
+            ClearScheduledHitSounds(conductor);
+            if (conductor != null && conductor.song != null)
+            {
+                try { conductor.song.Stop(); } catch { }
+            }
+        }
         public static bool IsFreeCameraActive =>
             _cameraPanOffset.sqrMagnitude > 0.0004f || Math.Abs(_cameraZoomScale - 1f) > 0.01f;
 
@@ -532,6 +543,11 @@ namespace BetterAdofai.Modules.Replay
             get
             {
                 double maxDur = TotalDuration;
+                if (ReplayVideoExporter.IsExporting)
+                {
+                    return ClampSongPos(ReplayVideoExporter.CurrentRenderSongPos, maxDur);
+                }
+
                 if (_isPaused)
                 {
                     return ClampSongPos(_manualPausedSongPos, maxDur);

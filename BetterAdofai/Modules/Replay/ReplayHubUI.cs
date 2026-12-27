@@ -86,12 +86,9 @@ namespace BetterAdofai.Modules.Replay
         private GUIStyle _judgeValueStyle;
         private Font _cachedJudgeFont;
 
-        // 영상 내보내기 구간 입력 버퍼 & FFmpeg 경로 캐시
+        // 영상 내보내기 구간 입력 버퍼
         private string _clipStartInput = "0";
         private string _clipEndInput = "0";
-        private string _cachedFfmpegConfig;
-        private string _cachedFfmpegResolved;
-        private bool _hasFfmpegCache;
 
         public static bool IsOpen { get; private set; }
         internal static ReplayOriginContext CurrentOrigin { get; private set; }
@@ -120,11 +117,7 @@ namespace BetterAdofai.Modules.Replay
 
             IsOpen = true;
             host.SetClickBlockerActive(true);
-            if (_activeInstance != null)
-            {
-                _activeInstance._hasFfmpegCache = false;
-                _activeInstance.RefreshList();
-            }
+            _activeInstance?.RefreshList();
         }
 
         public static void Close()
@@ -552,14 +545,7 @@ namespace BetterAdofai.Modules.Replay
             }
             GUILayout.EndHorizontal();
 
-            string cfgPath = settings.FfmpegPath ?? string.Empty;
-            if (!_hasFfmpegCache || !string.Equals(_cachedFfmpegConfig, cfgPath, StringComparison.Ordinal))
-            {
-                _cachedFfmpegConfig = cfgPath;
-                _cachedFfmpegResolved = ReplayVideoExporter.FindFfmpegExecutable(cfgPath);
-                _hasFfmpegCache = true;
-            }
-            string detectedFfmpeg = _cachedFfmpegResolved;
+            string detectedFfmpeg = ReplayVideoExporter.FindFfmpegExecutable(settings.FfmpegPath);
             if (string.IsNullOrEmpty(detectedFfmpeg))
             {
                 GUILayout.BeginVertical(theme.WarningBanner);
