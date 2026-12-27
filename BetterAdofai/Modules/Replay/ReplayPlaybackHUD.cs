@@ -7,8 +7,8 @@ using UnityEngine;
 namespace BetterAdofai.Modules.Replay
 {
     /// <summary>
-    /// 리플레이 재생 중 하단 컨트롤 바(재생/일시정지, 프레임 단위 이동, 타임라인 시크 바, 배속,
-    /// 고스트/지표/판정 카운터 토글, HUD 숨기기) 및 상단 고스트 델타·저장 토스트를 그립니다.
+    /// 리플레이 재생 중 하단 컨트롤 바(좌: 배속 드롭다운 / 중: -1f·재생/일시정지·+1f / 우: 지표·판정·고스트 토글),
+    /// 상단 고스트 델타·저장 토스트를 그립니다.
     /// </summary>
     internal sealed class ReplayPlaybackHUD
     {
@@ -16,10 +16,17 @@ namespace BetterAdofai.Modules.Replay
 
         private Texture2D _solidTex;
         private bool _draggingTimeline;
+        private bool _speedMenuOpen;
+        private Rect _barRect;
+        private Rect _speedMenuRect;
+        private Rect _speedButtonScreenRect;
+
+        public static bool IsPointerOverHud { get; private set; }
 
         public void Draw(SettingsTheme theme)
         {
             EnsureTexture();
+            IsPointerOverHud = false;
 
             // 녹화/저장 토스트는 일반 플레이 중에도 표시합니다.
             string toast = ReplayRecorder.ActiveToast;
@@ -30,10 +37,10 @@ namespace BetterAdofai.Modules.Replay
 
             if (!ReplayPlayer.IsPlaying)
             {
+                _speedMenuOpen = false;
                 return;
             }
 
-            // 영상 내보내기 중 진행도 바 오버레이 옵션이 켜져 있으면 화면 상단에 깔끔한 진행도 바를 그립니다.
             if (ReplayVideoExporter.ShowProgressBarOverlay)
             {
                 DrawVideoProgressBar(ReplayVideoExporter.Progress01);
@@ -41,35 +48,55 @@ namespace BetterAdofai.Modules.Replay
 
             if (ReplayVideoExporter.IsExporting || ReplayPlayer.HideHud)
             {
+                _speedMenuOpen = false;
                 return;
             }
 
             DrawGhostBadge(theme);
             DrawBottomControlBar(theme);
+
+            if (_speedMenuOpen)
+            {
+                DrawSpeedDropdownPopup(theme);
+            }
+
+            UpdatePointerHoverState();
         }
 
         private void DrawBottomControlBar(SettingsTheme theme)
         {
             float barWidth = Mathf.Min(Screen.width - 40f, 1080f);
-            float barHeight = 112f;
+            float barHeight = 110f;
             float x = (Screen.width - barWidth) * 0.5f;
-            float y = Screen.height - barHeight - 20f;
+            float y = Screen.height - barHeight - 16f;
 
-            var rect = new Rect(x, y, barWidth, barHeight);
-            GUILayout.BeginArea(rect, theme.Section);
+            _barRect = new Rect(x, y, barWidth, barHeight);
+            GUILayout.BeginArea(_barRect, theme.Section);
 
-            // 1행: 곡 제목 + 현재 타일/시간 + 배속 + 나가기
+            // 1행: 좌측 곡 제목 · 중앙 시간/타일(또는 자동 복귀 안내) · 우측 유틸 버튼
             GUILayout.BeginHorizontal();
             string title = ReplayPlayer.CurrentReplay != null ? ReplayPlayer.CurrentReplay.Header.GetDisplayTitle() : "Replay";
-            GUILayout.Label(title, theme.RowName, GUILayout.MaxWidth(barWidth * 0.38f));
-
-            int curTile = ReplayPlayer.GetLiveCurrentTile();
-            int totalTiles = ReplayPlayer.GetLiveTotalTiles();
-            string timeText = $"{FormatTime(ReplayPlayer.CurrentSongPos)} / {FormatTime(ReplayPlayer.TotalDuration)}  ·  {curTile}/{totalTiles}";
-            GUILayout.Label(timeText, theme.RowDesc);
+            GUILayout.Label(title, theme.RowName, GUILayout.MaxWidth(barWidth * 0.34f));
 
             GUILayout.FlexibleSpace();
 
+            int curTile = ReplayPlayer.GetLiveCurrentTile();
+            int totalTiles = ReplayPlayer.GetLiveTotalTiles();
+            float autoReturn = ReplayPlayer.AutoReturnRemainingSeconds;
+            string centerInfo = autoReturn >= 0f
+                ? Loc.F("replay.hud.auto_return", Mathf.CeilToInt(autoReturn))
+                : $"{FormatTime(ReplayPlayer.CurrentSongPos)} / {FormatTime(ReplayPlayer.TotalDuration)}  ·  {curTile}/{totalTiles}";
+            GUILayout.Label(centerInfo, theme.RowDesc);
+
+            GUILayout.FlexibleSpace();
+
+            if (ReplayPlayer.IsFreeCameraActive)
+            {
+                if (GUILayout.Button(Loc.T("replay.hud.reset_cam"), theme.Button))
+                {
+                    ReplayPlayer.ResetFreeCamera();
+                }
+            }
             if (GUILayout.Button(Loc.T("replay.hud.hide"), theme.Button))
             {
                 ReplayPlayer.ToggleHudHidden();
@@ -90,31 +117,40 @@ namespace BetterAdofai.Modules.Replay
 
             GUILayout.Space(4f);
 
-            // 3행: 재생·프레임 이동·배속·지표/판정/고스트 토글
+            // 3행: 좌측 배속 드롭다운 · 중앙(-1f / 재생·일시정지 / +1f) · 우측 오버레이 토글
             GUILayout.BeginHorizontal();
-            if (GUILayout.Button(ReplayPlayer.IsPaused ? Loc.T("replay.hud.play") : Loc.T("replay.hud.pause"), theme.ButtonOn, GUILayout.MinWidth(64f)))
+
+            string speedLabel = string.Format(
+                CultureInfo.InvariantCulture,
+                "{0} {1:0.##}x {2}",
+                Loc.T("replay.hud.speed"),
+                ReplayPlayer.PlaybackSpeed,
+                _speedMenuOpen ? "▲" : "▾");
+            if (GUILayout.Button(speedLabel, _speedMenuOpen ? theme.SegOn : theme.Button, GUILayout.MinWidth(96f)))
             {
-                ReplayPlayer.TogglePause();
+                _speedMenuOpen = !_speedMenuOpen;
             }
-            if (GUILayout.Button("◀ -1f", theme.Button))
+            if (Event.current != null && Event.current.type == EventType.Repaint)
+            {
+                Rect localBtn = GUILayoutUtility.GetLastRect();
+                _speedButtonScreenRect = new Rect(_barRect.x + localBtn.x, _barRect.y + localBtn.y, localBtn.width, localBtn.height);
+            }
+
+            GUILayout.FlexibleSpace();
+
+            if (GUILayout.Button("◀ -1f", theme.Button, GUILayout.MinWidth(60f)))
             {
                 ReplayPlayer.StepFrame(-1);
             }
-            if (GUILayout.Button("+1f ▶", theme.Button))
+            GUILayout.Space(4f);
+            if (GUILayout.Button(ReplayPlayer.IsPaused ? Loc.T("replay.hud.play") : Loc.T("replay.hud.pause"), theme.ButtonOn, GUILayout.MinWidth(84f)))
+            {
+                ReplayPlayer.TogglePause();
+            }
+            GUILayout.Space(4f);
+            if (GUILayout.Button("+1f ▶", theme.Button, GUILayout.MinWidth(60f)))
             {
                 ReplayPlayer.StepFrame(1);
-            }
-
-            GUILayout.Space(8f);
-            for (int i = 0; i < SpeedPresets.Length; i++)
-            {
-                float spd = SpeedPresets[i];
-                bool active = Mathf.Abs(ReplayPlayer.PlaybackSpeed - spd) < 0.02f;
-                string label = string.Format(CultureInfo.InvariantCulture, "{0:0.##}x", spd);
-                if (GUILayout.Button(label, active ? theme.SegOn : theme.SegOff))
-                {
-                    ReplayPlayer.SetSpeed(spd);
-                }
             }
 
             GUILayout.FlexibleSpace();
@@ -145,6 +181,49 @@ namespace BetterAdofai.Modules.Replay
             GUILayout.EndHorizontal();
 
             GUILayout.EndArea();
+        }
+
+        private void DrawSpeedDropdownPopup(SettingsTheme theme)
+        {
+            float popupWidth = Mathf.Max(108f, _speedButtonScreenRect.width);
+            float rowHeight = 28f;
+            float popupHeight = SpeedPresets.Length * (rowHeight + 2f) + 18f;
+            float x = _speedButtonScreenRect.x > 0f ? _speedButtonScreenRect.x : _barRect.x + 16f;
+            float y = _barRect.y - popupHeight - 6f;
+
+            _speedMenuRect = new Rect(x, y, popupWidth, popupHeight);
+            GUILayout.BeginArea(_speedMenuRect, theme.Section);
+
+            for (int i = 0; i < SpeedPresets.Length; i++)
+            {
+                float spd = SpeedPresets[i];
+                bool active = Mathf.Abs(ReplayPlayer.PlaybackSpeed - spd) < 0.02f;
+                string label = string.Format(CultureInfo.InvariantCulture, "{0:0.##}x", spd);
+                if (GUILayout.Button(label, active ? theme.ListOn : theme.ListOff, GUILayout.Height(rowHeight), GUILayout.ExpandWidth(true)))
+                {
+                    ReplayPlayer.SetSpeed(spd);
+                    _speedMenuOpen = false;
+                }
+            }
+
+            GUILayout.EndArea();
+
+            // 팝업 바깥 클릭 시 드롭다운 닫기
+            Event e = Event.current;
+            if (e != null && e.type == EventType.MouseDown &&
+                !_speedMenuRect.Contains(e.mousePosition) &&
+                !_speedButtonScreenRect.Contains(e.mousePosition))
+            {
+                _speedMenuOpen = false;
+            }
+        }
+
+        private void UpdatePointerHoverState()
+        {
+            Vector2 guiMouse = new Vector2(Input.mousePosition.x, Screen.height - Input.mousePosition.y);
+            IsPointerOverHud = _draggingTimeline ||
+                _barRect.Contains(guiMouse) ||
+                (_speedMenuOpen && _speedMenuRect.Contains(guiMouse));
         }
 
         private void DrawTimelineTrack(Rect rect, int curTile, int totalTiles)
