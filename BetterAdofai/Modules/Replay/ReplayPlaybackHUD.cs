@@ -16,6 +16,7 @@ namespace BetterAdofai.Modules.Replay
 
         private Texture2D _solidTex;
         private bool _draggingTimeline;
+        private int _lastDragSeekSeq = -1;
         private bool _speedMenuOpen;
         private Rect _barRect;
         private Rect _speedMenuRect;
@@ -270,19 +271,28 @@ namespace BetterAdofai.Modules.Replay
                 if (e.type == EventType.MouseDown && e.button == 0 && rect.Contains(e.mousePosition))
                 {
                     _draggingTimeline = true;
+                    _lastDragSeekSeq = -1;
                     float norm = Mathf.Clamp01((e.mousePosition.x - rect.x) / Mathf.Max(1f, rect.width));
-                    ReplayPlayer.SeekToNormalized(norm);
+                    int targetSeq = Mathf.Clamp(Mathf.RoundToInt(norm * totalTiles), 0, totalTiles);
+                    _lastDragSeekSeq = targetSeq;
+                    ReplayPlayer.SeekToTile(targetSeq);
                     e.Use();
                 }
                 else if (e.type == EventType.MouseDrag && _draggingTimeline)
                 {
                     float norm = Mathf.Clamp01((e.mousePosition.x - rect.x) / Mathf.Max(1f, rect.width));
-                    ReplayPlayer.SeekToNormalized(norm);
+                    int targetSeq = Mathf.Clamp(Mathf.RoundToInt(norm * totalTiles), 0, totalTiles);
+                    if (targetSeq != _lastDragSeekSeq)
+                    {
+                        _lastDragSeekSeq = targetSeq;
+                        ReplayPlayer.SeekToTile(targetSeq);
+                    }
                     e.Use();
                 }
                 else if (e.type == EventType.MouseUp && _draggingTimeline)
                 {
                     _draggingTimeline = false;
+                    _lastDragSeekSeq = -1;
                     e.Use();
                 }
             }

@@ -3,6 +3,7 @@ using System.Collections.Generic;
 using System.IO;
 using BetterAdofai.Core;
 using BetterAdofai.Modules.Display;
+using DG.Tweening;
 using HarmonyLib;
 using UnityEngine;
 using UnityEngine.SceneManagement;
@@ -369,12 +370,12 @@ namespace BetterAdofai.Modules.Replay
         private static readonly ReplayGhostOverlay GhostOverlay = new ReplayGhostOverlay();
         private static readonly System.Reflection.FieldInfo PlayerReleasedField =
             AccessTools.Field(typeof(scrPlayer), "validInputWasReleasedThisFrame");
-        private static readonly System.Reflection.FieldInfo VfxIndexField =
-            AccessTools.Field(typeof(scrVfxPlus), "currentVfxIndex");
         private static readonly System.Reflection.FieldInfo BackgroundsLoadedField =
             AccessTools.Field(typeof(scnGame), "backgroundsLoaded");
         private static readonly System.Reflection.FieldInfo FloorSpritesLoadedField =
             AccessTools.Field(typeof(scnGame), "floorSpritesLoaded");
+        private static readonly System.Reflection.FieldInfo IndependentUpdateField =
+            AccessTools.Field(typeof(scnGame), "_isIndependentUpdateField");
 
         private static ReplayData _pendingPrimary;
         private static ReplayData _pendingGhost;
@@ -790,6 +791,11 @@ namespace BetterAdofai.Modules.Replay
                 {
                     conductor.song.Pause();
                 }
+                var vfx = scrVfxPlus.instance;
+                if (vfx != null && vfx.videoBG != null && vfx.videoBG.isPlaying)
+                {
+                    vfx.videoBG.Pause();
+                }
                 if (ctrl != null)
                 {
                     ctrl.audioPaused = true;
@@ -806,6 +812,12 @@ namespace BetterAdofai.Modules.Replay
                 {
                     conductor.song.pitch = _basePitch * _playbackSpeed;
                     conductor.song.UnPause();
+                }
+                var vfx = scrVfxPlus.instance;
+                if (vfx != null && vfx.videoBG != null && vfx.videoBG.gameObject.activeSelf && vfx.videoBG.isPrepared)
+                {
+                    vfx.videoBG.playbackSpeed = _basePitch * _playbackSpeed;
+                    vfx.videoBG.Play();
                 }
             }
         }
@@ -893,51 +905,65 @@ namespace BetterAdofai.Modules.Replay
             ResetFreeCamera();
 
             bool wasPaused = _isPaused;
-            if (wasPaused)
-            {
-                SetPaused(false);
-            }
+            Time.timeScale = _playbackSpeed;
+            ctrl.audioPaused = false;
 
             int maxTile = Math.Max(0, lm.listFloors.Count - 1);
             int clamped = Mathf.Clamp(targetSeqId, 0, maxTile);
 
             try
             {
-                // 실패/클리어/시작 상태에서 탐색할 때도 정상 플레이 상태로 복귀시킵니다.
+                // 1) 진행 중이던 DOTween·카메라·필터·타일·장식·VFX를 시작 상태로 완전 초기화합니다.
+                //    (반드시 PrepVfx 이전에 ResetToLevelStart를 호출해야 floor.startPos가 MoveTrack에 오염되지 않습니다.)
                 ReviveIfNeeded(ctrl);
-                ResetDecorationsAndEffectsBeforeScrub(lm);
+                ResetSceneVisualsForScrub(ctrl, lm, clamped);
 
-                ctrl.Scrub(clamped, false);
-                _hasReachedEnd = false;
-
-                scrFloor targetFloor = lm.listFloors[clamped];
-                double targetTime = targetFloor != null ? Math.Max(0d, targetFloor.entryTime) : 0d;
-
-                conductor.hasSongStarted = true;
-                conductor.ScrubMusicToTime(targetTime);
-                conductor.songposition_minusi = targetTime;
-                _manualPausedSongPos = targetTime;
-
-                if (conductor.song != null && conductor.song.clip != null)
+                // 2) Scrub 내부의 time/pitch 계산(Vfx/Planet/Audio)이 정확하도록 pitch와 재생 상태를 먼저 맞춥니다.
+                float targetPitch = _basePitch * _playbackSpeed;
+                if (conductor.song != null)
                 {
-                    float maxAudio = Math.Max(0f, conductor.song.clip.length - 0.02f);
-                    conductor.song.time = Mathf.Clamp((float)targetTime, 0f, maxAudio);
-                    conductor.song.pitch = _basePitch * _playbackSpeed;
-                    if (!conductor.song.isPlaying)
+                    conductor.song.pitch = targetPitch;
+                    if (conductor.song.clip != null && !conductor.song.isPlaying)
                     {
                         conductor.song.Play();
                     }
                 }
 
-                // 공뿐 아니라 카메라까지 즉시 해당 타일 위치로 이동시킵니다.
-                SnapCameraToFloor(targetFloor);
+                // 3) forceDontStartMusicFourTilesBefore=true로 공이 4박자 뒤로 감기는 오프셋을 제거하고
+                //    행성·오디오·VFX(0..actualTime)를 단일 경로로 정확히 동기화합니다.
+                ctrl.Scrub(clamped, true);
+                _hasReachedEnd = false;
 
-                RestoreDecorationsAndEffectsAtScrub(clamped, targetTime);
+                int actualSeq = Mathf.Clamp(ctrl.currentSeqID, 0, maxTile);
+                scrFloor actualFloor = lm.listFloors[actualSeq];
 
-                ApplyPlaybackSpeed(conductor);
-                RebuildMistakesUpToSeq(ctrl, clamped);
-                RealignEventCursor(clamped, targetTime);
-                GhostOverlay.Update(targetTime);
+                double countdownOffset = conductor.separateCountdownTime
+                    ? conductor.crotchetAtStart * conductor.adjustedCountdownTicks
+                    : 0d;
+                double actualTime = actualFloor != null
+                    ? Math.Max(actualFloor.entryTimeAfterExtraBeats, countdownOffset)
+                    : 0d;
+
+                conductor.hasSongStarted = true;
+                conductor.songposition_minusi = actualTime;
+                _manualPausedSongPos = ClampSongPos(actualTime, TotalDuration);
+
+                // 4) PlayerControl 안에서 Scrub하면 PlayerControl_Enter가 재호출되지 않으므로,
+                //    ScrubToTime이 pausedTweens에 담아둔 진행 중 이펙트 트윈을 직접 재개합니다.
+                ResumeVfxPausedTweens();
+
+                // 5) MoveTrack이 actualFloor를 이동시킨 경우 공 위치와 회전 각도를 이동된 타일에 재동기화합니다.
+                SyncPlanetToMovedFloor(ctrl, actualFloor);
+
+                // 6) MoveCamera가 고정 카메라(followMode=false)로 잡은 경우는 유지하고, 추적 모드일 때만 즉시 스냅합니다.
+                SyncCameraAfterScrub(ctrl, actualFloor);
+
+                // 7) 배경 비디오 동기화
+                SyncVideoAfterScrub(actualTime, countdownOffset, targetPitch, wasPaused);
+
+                RebuildMistakesUpToSeq(ctrl, actualSeq);
+                RealignEventCursor(actualSeq, actualTime);
+                GhostOverlay.Update(actualTime);
             }
             catch (Exception ex)
             {
@@ -946,7 +972,18 @@ namespace BetterAdofai.Modules.Replay
 
             if (wasPaused)
             {
-                SetPaused(true);
+                _isPaused = true;
+                Time.timeScale = 0f;
+                ctrl.audioPaused = true;
+                if (conductor.song != null)
+                {
+                    conductor.song.Pause();
+                }
+            }
+            else
+            {
+                _isPaused = false;
+                ApplyPlaybackSpeed(conductor);
             }
         }
 
@@ -1491,17 +1528,159 @@ namespace BetterAdofai.Modules.Replay
             }
         }
 
-        private static void ResetDecorationsAndEffectsBeforeScrub(scrLevelMaker lm)
+        private static void KillGameplayTweens()
         {
             try
             {
-                var decManager = scrDecorationManager.instance;
-                if (decManager != null)
+                var isIndepField = IndependentUpdateField != null
+                    ? IndependentUpdateField.GetValue(null) as System.Reflection.FieldInfo
+                    : null;
+
+                var tweens = new List<Tween>();
+                DOTween.PlayingTweens(tweens);
+                KillNonIndependentTweens(tweens, isIndepField);
+
+                tweens.Clear();
+                DOTween.PausedTweens(tweens);
+                KillNonIndependentTweens(tweens, isIndepField);
+            }
+            catch
+            {
+                // Ignore tween cleanup error.
+            }
+        }
+
+        private static void KillNonIndependentTweens(List<Tween> tweens, System.Reflection.FieldInfo isIndepField)
+        {
+            if (tweens == null || tweens.Count == 0)
+            {
+                return;
+            }
+
+            for (int i = 0; i < tweens.Count; i++)
+            {
+                Tween tween = tweens[i];
+                if (tween == null)
                 {
-                    decManager.ResetDecorations();
-                    decManager.ResetDecorationHitboxEvents();
+                    continue;
                 }
 
+                if (isIndepField != null)
+                {
+                    try
+                    {
+                        if ((bool)isIndepField.GetValue(tween))
+                        {
+                            continue;
+                        }
+                    }
+                    catch
+                    {
+                        // Kill if flag unreadable.
+                    }
+                }
+
+                tween.Kill(false);
+            }
+        }
+
+        private static void ResumeVfxPausedTweens()
+        {
+            var vfx = scrVfxPlus.instance;
+            if (vfx == null || vfx.pausedTweens == null || vfx.pausedTweens.Count == 0)
+            {
+                return;
+            }
+
+            for (int i = 0; i < vfx.pausedTweens.Count; i++)
+            {
+                Tween tween = vfx.pausedTweens[i];
+                if (tween != null && tween.IsActive())
+                {
+                    tween.Play();
+                }
+            }
+
+            vfx.pausedTweens.Clear();
+        }
+
+        private static void ResetSceneVisualsForScrub(scrController ctrl, scrLevelMaker lm, int targetSeqId)
+        {
+            KillGameplayTweens();
+
+            try
+            {
+                ctrl.conditionalFloor = null;
+                ctrl.ResetInputEventFfx();
+                ctrl.EnableHallOfMirrors(false);
+            }
+            catch
+            {
+                // Ignore on scenes without input event ffx.
+            }
+
+            var game = scnGame.instance;
+            var cam = scrCamera.instance;
+            if (game != null)
+            {
+                try
+                {
+                    if (cam != null)
+                    {
+                        cam.transform.rotation = Quaternion.identity;
+                        if (game.camParent != null)
+                        {
+                            game.camParent.transform.position = Vector3.zero;
+                        }
+                        cam.followMode = true;
+                        cam.zoomSize = 1f;
+                        cam.shake = Vector2.zero;
+                        cam.SetCustomFrameRate(false, 0f);
+                        cam.SetHoldOffset(Vector2.zero);
+                        cam.lastEventRelativePosition = Vector2.zero;
+                        cam.lastUsedMovementType = 0;
+
+                        if (cam.Bgcamstatic != null && game.levelData != null)
+                        {
+                            cam.Bgcamstatic.backgroundColor = game.levelData.backgroundColor;
+                        }
+
+                        var bloom = cam.GetComponent<VideoBloom>();
+                        if (bloom != null) bloom.enabled = false;
+                        var scroll = cam.GetComponent<ScreenScroll>();
+                        if (scroll != null) scroll.enabled = false;
+                        var tile = cam.GetComponent<ScreenTile>();
+                        if (tile != null)
+                        {
+                            tile.enabled = false;
+                            tile.tileX = 1f;
+                            tile.tileY = 1f;
+                        }
+
+                        if (cam.flashPlusRendererBg != null && cam.flashPlusRendererBg.material != null)
+                            cam.flashPlusRendererBg.material.color = Color.clear;
+                        if (cam.flashPlusRendererFg != null && cam.flashPlusRendererFg.material != null)
+                            cam.flashPlusRendererFg.material.color = Color.clear;
+                        if (cam.flashEndscreen != null && cam.flashEndscreen.material != null)
+                            cam.flashEndscreen.material.color = Color.clear;
+                    }
+
+                    game.DisableFilters();
+                    game.SetStartingBG();
+
+                    if (game.videoBG != null && game.videoBG.isPlaying)
+                    {
+                        game.videoBG.Stop();
+                    }
+                }
+                catch
+                {
+                    // Ignore optional visual component reset failure.
+                }
+            }
+
+            try
+            {
                 if (lm != null && lm.listFloors != null)
                 {
                     for (int i = 0; i < lm.listFloors.Count; i++)
@@ -1510,6 +1689,18 @@ namespace BetterAdofai.Modules.Replay
                         if (floor == null)
                         {
                             continue;
+                        }
+
+                        // 타일 위치·회전·스케일·투명도·트랙 스타일을 레벨 시작 원위치로 복구합니다.
+                        floor.ResetToLevelStart();
+
+                        if (floor.bottomGlow != null)
+                        {
+                            floor.bottomGlow.gameObject.SetActive(false);
+                        }
+                        if (floor.topGlow != null)
+                        {
+                            floor.topGlow.gameObject.SetActive(floor.seqID <= targetSeqId);
                         }
 
                         var floorEffects = floor.GetComponents<ffxPlusBase>();
@@ -1523,63 +1714,124 @@ namespace BetterAdofai.Modules.Replay
                     }
                 }
 
-                var vfx = scrVfxPlus.instance;
-                if (vfx != null && vfx.effects != null)
+                var decManager = scrDecorationManager.instance;
+                if (decManager != null)
                 {
-                    for (int i = 0; i < vfx.effects.Count; i++)
-                    {
-                        if (vfx.effects[i] != null)
-                        {
-                            vfx.effects[i].triggered = false;
-                        }
-                    }
-                }
-            }
-            catch
-            {
-                // Ignore cleanup failure on scenes without decorations/VFX.
-            }
-        }
-
-        private static void RestoreDecorationsAndEffectsAtScrub(int targetSeqId, double targetTime)
-        {
-            try
-            {
-                var game = scnGame.instance;
-                if (game != null)
-                {
-                    game.PrepVfx(targetSeqId, false);
+                    decManager.ResetDecorations();
+                    decManager.ResetDecorationHitboxEvents();
                 }
 
                 var vfx = scrVfxPlus.instance;
                 if (vfx != null)
                 {
-                    vfx.ScrubToTime((float)targetTime);
-
-                    if (VfxIndexField != null && vfx.effects != null)
+                    vfx.Reset();
+                    if (vfx.pausedTweens != null)
                     {
-                        int nextIdx = 0;
-                        while (nextIdx < vfx.effects.Count)
-                        {
-                            var fx = vfx.effects[nextIdx];
-                            if (fx != null && !fx.triggered && (fx.startTime + fx.startEffectOffset) > targetTime)
-                            {
-                                break;
-                            }
-                            nextIdx++;
-                        }
-                        VfxIndexField.SetValue(vfx, nextIdx);
+                        vfx.pausedTweens.Clear();
                     }
+                }
 
-                    if (vfx.videoBG != null && vfx.videoBG.gameObject.activeSelf && vfx.videoBG.isPrepared)
-                    {
-                        vfx.videoBG.time = Math.Max(0d, targetTime - vfx.vidOffset);
-                    }
+                // 모든 타일이 startPos로 복귀한 뒤에 PrepVfx를 호출해야 startPos 오염 없이 이펙트 큐가 재구성됩니다.
+                if (game != null)
+                {
+                    game.PrepVfx(targetSeqId, false);
                 }
             }
             catch (Exception ex)
             {
-                Main.ModEntry?.Logger.Warning($"[Replay] 장식/이펙트 상태 복원 중 오류: {ex.Message}");
+                Main.ModEntry?.Logger.Warning($"[Replay] 장식/이펙트 초기화 중 오류: {ex.Message}");
+            }
+        }
+
+        private static void SyncPlanetToMovedFloor(scrController ctrl, scrFloor actualFloor)
+        {
+            if (ctrl == null || actualFloor == null)
+            {
+                return;
+            }
+
+            try
+            {
+                var chosen = ctrl.chosenPlanet;
+                if (chosen == null)
+                {
+                    return;
+                }
+
+                Vector3 floorPos = actualFloor.transform.position;
+                chosen.transform.position = floorPos;
+                chosen.storedPosition = floorPos;
+                chosen.Update_RefreshAngles();
+                if (chosen.other != null)
+                {
+                    chosen.other.Update_RefreshAngles();
+                }
+            }
+            catch
+            {
+                // Ignore planet sync edge errors.
+            }
+        }
+
+        private static void SyncCameraAfterScrub(scrController ctrl, scrFloor actualFloor)
+        {
+            var cam = scrCamera.instance;
+            if (cam == null)
+            {
+                return;
+            }
+
+            try
+            {
+                if (cam.followMode)
+                {
+                    var chosen = ctrl != null ? ctrl.chosenPlanet : null;
+                    if (chosen != null)
+                    {
+                        cam.ViewObjectInstant(chosen.transform, false);
+                    }
+                    else if (actualFloor != null)
+                    {
+                        SnapCameraToFloor(actualFloor);
+                        return;
+                    }
+                }
+
+                _cameraAnchorPos = cam.transform.position;
+                _hasCameraAnchor = true;
+            }
+            catch
+            {
+                // Ignore camera snap failure.
+            }
+        }
+
+        private static void SyncVideoAfterScrub(double actualTime, double countdownOffset, float targetPitch, bool wasPaused)
+        {
+            var vfx = scrVfxPlus.instance;
+            if (vfx == null || vfx.videoBG == null || !vfx.videoBG.gameObject.activeSelf || !vfx.videoBG.isPrepared)
+            {
+                return;
+            }
+
+            try
+            {
+                double videoTime = Math.Max(0d, actualTime - countdownOffset + vfx.vidOffset);
+                vfx.videoBG.playbackSpeed = targetPitch;
+                vfx.videoBG.time = videoTime;
+                if (wasPaused)
+                {
+                    vfx.videoBG.Pause();
+                }
+                else
+                {
+                    vfx.videoBG.Play();
+                }
+                vfx.hasPlayed = true;
+            }
+            catch
+            {
+                // Ignore video sync error.
             }
         }
 

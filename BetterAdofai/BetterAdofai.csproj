@@ -42,6 +42,10 @@
             <HintPath>$(AdofaiDir)\A Dance of Fire and Ice_Data\Managed\Assembly-CSharp.dll</HintPath>
             <Private>false</Private>
         </Reference>
+        <Reference Include="DOTween">
+            <HintPath>$(AdofaiDir)\A Dance of Fire and Ice_Data\Managed\DOTween.dll</HintPath>
+            <Private>false</Private>
+        </Reference>
         <Reference Include="Newtonsoft.Json">
             <HintPath>$(AdofaiDir)\A Dance of Fire and Ice_Data\Managed\Newtonsoft.Json.dll</HintPath>
             <Private>false</Private>
