@@ -192,6 +192,15 @@ namespace BetterAdofai.Modules.Replay
             }
 
             GUILayout.EndArea();
+
+            // 허브 창이 열려 있는 동안 남은 마우스/키보드 이벤트를 소비해 뒤쪽 로비/게임으로 전달되지 않게 합니다.
+            if (Event.current != null &&
+                (Event.current.type == EventType.MouseDown ||
+                 Event.current.type == EventType.MouseUp ||
+                 Event.current.type == EventType.ScrollWheel))
+            {
+                Event.current.Use();
+            }
         }
 
         private void DrawTopBar(SettingsTheme theme)
