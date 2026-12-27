@@ -90,6 +90,7 @@ namespace BetterAdofai.Modules.Replay
         private string _clipEndInput = "0";
 
         public static bool IsOpen { get; private set; }
+        internal static ReplayOriginContext CurrentOrigin { get; private set; }
 
         public ReplayHubUI()
         {
@@ -99,6 +100,7 @@ namespace BetterAdofai.Modules.Replay
         public static void Open()
         {
             ReplayOverlayHost.EnsureInstance();
+            CurrentOrigin = ReplayOriginContext.CaptureCurrent();
             IsOpen = true;
             _activeInstance?.RefreshList();
         }
@@ -157,7 +159,10 @@ namespace BetterAdofai.Modules.Replay
 
             EnsureBackdrop();
             Color prev = GUI.color;
-            GUI.color = new Color(0.02f, 0.025f, 0.035f, 0.86f);
+            bool openedFromLobby = CurrentOrigin == null || CurrentOrigin.Kind == ReplayOriginKind.Lobby;
+            GUI.color = openedFromLobby
+                ? new Color(0.055f, 0.060f, 0.076f, 1.0f)
+                : new Color(0.02f, 0.025f, 0.035f, 0.86f);
             GUI.DrawTexture(new Rect(0f, 0f, Screen.width, Screen.height), _backdropTex);
             GUI.color = prev;
 

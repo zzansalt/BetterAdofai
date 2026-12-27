@@ -3,8 +3,11 @@ using System.Collections.Generic;
 using System.Globalization;
 using BetterAdofai.Core;
 using HarmonyLib;
+using TMPro;
 using UnityEngine;
+using UnityEngine.EventSystems;
 using UnityEngine.SceneManagement;
+using UnityEngine.UI;
 using UnityModManagerNet;
 
 namespace BetterAdofai.Modules.Replay
@@ -358,25 +361,37 @@ namespace BetterAdofai.Modules.Replay
             }
 
             var ctrl = scrController.instance;
-            if (ctrl == null || !ctrl.gameworld || ADOBase.isLevelSelect || ADOBase.isCLS)
-            {
-                return;
-            }
+            bool inEditorEditMode = ADOBase.isLevelEditor && (scnEditor.instance == null || !scnEditor.instance.playMode);
 
-            if (ADOBase.isLevelEditor && (scnEditor.instance == null || !scnEditor.instance.playMode))
+            // 에디터에서 플레이테스트가 중단(ESC/실패 후 편집 복귀)되면 진행 중이던 버퍼를 수동 저장 가능 상태로 확정합니다.
+            if (inEditorEditMode && _isRecording && _activeRun != null)
             {
                 _isRecording = false;
-                return;
+                ReplayResult inferred = ctrl != null && ctrl.currentState == States.Won
+                    ? ReplayResult.Cleared
+                    : ReplayResult.Failed;
+                FinalizeHeaderStats(_activeRun, ctrl, inferred);
+                _lastCompletedRun = _activeRun;
             }
 
-            // 수동 저장 단축키: 실패/클리어 상태에서만 동작
-            if (settings != null &&
+            // 수동 저장 단축키: 일반/에디터 실패·클리어 상태 또는 직전 완료된 기록이 있을 때 동작
+            bool canTriggerManualSave =
+                settings != null &&
                 settings.ManualSaveKey != KeyCode.None &&
-                (ctrl.currentState == States.Fail || ctrl.currentState == States.Fail2 || ctrl.currentState == States.Won) &&
+                !ReplayHubUI.IsOpen &&
                 (UnityModManager.UI.Instance == null || !UnityModManager.UI.Instance.Opened) &&
-                Input.GetKeyDown(settings.ManualSaveKey))
+                !IsTypingInUiInput() &&
+                (_lastCompletedRun != null ||
+                 (ctrl != null && (ctrl.currentState == States.Fail || ctrl.currentState == States.Fail2 || ctrl.currentState == States.Won)));
+
+            if (canTriggerManualSave && Input.GetKeyDown(settings.ManualSaveKey))
             {
                 TryManualSave(ctrl);
+            }
+
+            if (ctrl == null || !ctrl.gameworld || ADOBase.isLevelSelect || ADOBase.isCLS || inEditorEditMode)
+            {
+                return;
             }
 
             if (!_isRecording || _activeRun == null)
@@ -867,6 +882,23 @@ namespace BetterAdofai.Modules.Replay
             if (Input.GetKeyDown(KeyCode.Space)) { _lastKeyCode = (int)KeyCode.Space; return; }
             if (Input.GetKeyDown(KeyCode.Mouse0)) { _lastKeyCode = (int)KeyCode.Mouse0; return; }
             if (Input.GetKeyDown(KeyCode.Mouse1)) { _lastKeyCode = (int)KeyCode.Mouse1; }
+        }
+
+        private static bool IsTypingInUiInput()
+        {
+            var es = EventSystem.current;
+            if (es == null || es.currentSelectedGameObject == null)
+            {
+                return false;
+            }
+
+            GameObject selected = es.currentSelectedGameObject;
+            if (selected.GetComponent<TMP_InputField>() != null || selected.GetComponent<InputField>() != null)
+            {
+                return true;
+            }
+
+            return false;
         }
 
         public static void ShowToast(string message, float duration = 2.8f)

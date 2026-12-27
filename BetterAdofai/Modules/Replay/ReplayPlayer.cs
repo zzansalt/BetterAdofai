@@ -238,6 +238,113 @@ namespace BetterAdofai.Modules.Replay
         }
     }
 
+    [ModulePatch(typeof(ReplayModule))]
+    [HarmonyPatch(typeof(scnGame), "LoadAndPlayLevel")]
+    internal static class ReplayLoadFailGuardPatch
+    {
+        private static Exception Finalizer(Exception __exception)
+        {
+            if (__exception != null && ReplayPlayer.HasPendingLaunch)
+            {
+                Main.ModEntry?.Logger.Error($"[Replay] 맵 로드 중 예외 발생, 이전 화면으로 복귀합니다: {__exception.Message}");
+                ReplayPlayer.OnLaunchLoadFailed();
+                return null;
+            }
+
+            return __exception;
+        }
+    }
+
+    internal enum ReplayOriginKind
+    {
+        Lobby = 0,
+        Official = 1,
+        Custom = 2,
+        Editor = 3
+    }
+
+    internal sealed class ReplayOriginContext
+    {
+        public ReplayOriginKind Kind = ReplayOriginKind.Lobby;
+        public string SceneName = string.Empty;
+        public string WorldString = string.Empty;
+        public string LevelPath = string.Empty;
+        public float SpeedMultiplier = 1f;
+        public int Difficulty = 1;
+        public int CheckpointNum;
+
+        public static ReplayOriginContext CaptureCurrent()
+        {
+            var ctx = new ReplayOriginContext
+            {
+                SceneName = SceneManager.GetActiveScene().name ?? string.Empty,
+                SpeedMultiplier = GCS.currentSpeedTrial > 0.05f ? GCS.currentSpeedTrial : 1f,
+                Difficulty = (int)GCS.difficulty,
+                CheckpointNum = Math.Max(0, GCS.checkpointNum)
+            };
+
+            if (ADOBase.isLevelSelect || ADOBase.isCLS ||
+                string.Equals(ctx.SceneName, GCNS.sceneLevelSelect, StringComparison.OrdinalIgnoreCase))
+            {
+                ctx.Kind = ReplayOriginKind.Lobby;
+                return ctx;
+            }
+
+            if (ADOBase.isLevelEditor)
+            {
+                ctx.Kind = ReplayOriginKind.Editor;
+                ctx.LevelPath = ResolveCurrentLevelPath();
+                return ctx;
+            }
+
+            if (ADOBase.isOfficialLevel || ADOBase.isInternalLevel || !ADOBase.isScnGame)
+            {
+                ctx.Kind = ReplayOriginKind.Official;
+                if (ADOBase.isInternalLevel && !string.IsNullOrWhiteSpace(GCS.internalLevelName))
+                {
+                    ctx.WorldString = GCS.internalLevelName.Trim();
+                }
+                else if (!string.IsNullOrWhiteSpace(ctx.SceneName) &&
+                         !string.Equals(ctx.SceneName, "scnGame", StringComparison.OrdinalIgnoreCase))
+                {
+                    ctx.WorldString = ctx.SceneName;
+                }
+                else
+                {
+                    ctx.WorldString = scrController.currentWorldString ?? string.Empty;
+                }
+                return ctx;
+            }
+
+            ctx.Kind = ReplayOriginKind.Custom;
+            ctx.LevelPath = ResolveCurrentLevelPath();
+            return ctx;
+        }
+
+        private static string ResolveCurrentLevelPath()
+        {
+            var game = scnGame.instance;
+            if (game != null && !string.IsNullOrWhiteSpace(game.levelPath))
+            {
+                return game.levelPath;
+            }
+
+            if (!string.IsNullOrWhiteSpace(ADOBase.levelPath))
+            {
+                return ADOBase.levelPath;
+            }
+
+            if (GCS.customLevelPaths != null &&
+                GCS.customLevelIndex >= 0 &&
+                GCS.customLevelIndex < GCS.customLevelPaths.Length)
+            {
+                return GCS.customLevelPaths[GCS.customLevelIndex] ?? string.Empty;
+            }
+
+            return string.Empty;
+        }
+    }
+
     /// <summary>
     /// 리플레이 씬 런처 + 입력 완전 격리·동기화 이벤트 재생·구간 이동(공+카메라+오디오+장식/VFX)·
     /// 자유 카메라 패닝/줌·배속·프레임 단위 이동·종료 시 로비 자동 복귀 엔진.
@@ -261,6 +368,8 @@ namespace BetterAdofai.Modules.Replay
         private static int _pendingStartSeqId;
         private static ReplayVideoExportJob _pendingVideoJob;
         private static string _tempEmbeddedLevelPath;
+        private static ReplayOriginContext _returnOrigin;
+        private static bool _pendingReturnNavigation;
 
         private static ReplayData _currentReplay;
         private static int _nextEventIndex;
@@ -288,6 +397,7 @@ namespace BetterAdofai.Modules.Replay
         private static bool _hasCameraAnchor;
 
         public static bool IsPlaying { get; private set; }
+        public static bool HasPendingLaunch => _pendingPrimary != null;
         public static bool IsInjectingInput { get; private set; }
         public static bool IsTriggeringRecordedFail { get; private set; }
         public static bool IsPaused => _isPaused;
@@ -416,8 +526,9 @@ namespace BetterAdofai.Modules.Replay
                 return false;
             }
 
-            StopInternal(returnToLobby: false);
+            StopInternal(navigateBack: false);
 
+            _returnOrigin = ReplayHubUI.CurrentOrigin ?? ReplayOriginContext.CaptureCurrent();
             var settings = ReplayModule.CurrentSettings;
             _showDisplayMetrics = videoJob != null ? videoJob.ShowDisplay : (settings == null || settings.DefaultShowDisplayInReplay);
             _showJudgementCounter = videoJob != null ? videoJob.ShowJudgement : (settings == null || settings.DefaultShowJudgementInReplay);
@@ -432,7 +543,7 @@ namespace BetterAdofai.Modules.Replay
             _pendingGhost = ghost;
             _pendingStartSeqId = Math.Max(0, startSeqId);
             _pendingVideoJob = videoJob;
-            _launchTimeoutAt = Time.unscaledTime + 25f;
+            _launchTimeoutAt = Time.unscaledTime + 10f;
 
             ReplayHubUI.Close();
 
@@ -481,7 +592,10 @@ namespace BetterAdofai.Modules.Replay
                         return false;
                     }
 
-                    GCS.internalLevelName = string.Empty;
+                    // ADOBase.isInternalLevel은 GCS.internalLevelName != null을 검사하므로 반드시 null로 비웁니다.
+                    GCS.internalLevelName = null;
+                    GCS.loadCustomFromBundle = false;
+                    GCS.customLevelId = string.Empty;
                     GCS.customLevelPaths = new[] { levelPath };
                     GCS.customLevelIndex = 0;
 
@@ -501,7 +615,7 @@ namespace BetterAdofai.Modules.Replay
             catch (Exception ex)
             {
                 Main.ModEntry?.Logger.Error($"[Replay] 씬 로드 실패: {ex}");
-                StopInternal(returnToLobby: false);
+                StopInternal(navigateBack: false);
                 ReplayRecorder.ShowToast(Loc.T("replay.error.launch_failed"));
                 return false;
             }
@@ -509,6 +623,13 @@ namespace BetterAdofai.Modules.Replay
 
         public static void OnUpdate(float deltaTime)
         {
+            if (_pendingReturnNavigation)
+            {
+                _pendingReturnNavigation = false;
+                ExecuteReturnNavigation();
+                return;
+            }
+
             if (_pendingPrimary != null)
             {
                 TryAttachPendingReplay();
@@ -524,7 +645,7 @@ namespace BetterAdofai.Modules.Replay
             var conductor = scrConductor.instance;
             if (ctrl == null || conductor == null || !ctrl.gameworld || ADOBase.isLevelSelect || ADOBase.isCLS)
             {
-                StopInternal(returnToLobby: false);
+                StopInternal(navigateBack: false);
                 return;
             }
 
@@ -919,12 +1040,20 @@ namespace BetterAdofai.Modules.Replay
 
         public static void ExitToHub()
         {
-            StopInternal(returnToLobby: true);
+            // OnGUI 도중 SceneManager.LoadScene/DOTween.KillAll 호출을 피해 다음 Update에서 안전하게 씬을 전환합니다.
+            StopInternal(navigateBack: true);
+        }
+
+        public static void OnLaunchLoadFailed()
+        {
+            ReplayRecorder.ShowToast(Loc.T("replay.error.launch_failed"), 3.5f);
+            StopInternal(navigateBack: true);
         }
 
         public static void StopOnDisable()
         {
-            StopInternal(returnToLobby: false);
+            _pendingReturnNavigation = false;
+            StopInternal(navigateBack: false);
         }
 
         public static void ApplyFreeCameraLateUpdate(scrCamera cam)
@@ -1080,7 +1209,7 @@ namespace BetterAdofai.Modules.Replay
             }
         }
 
-        private static void StopInternal(bool returnToLobby)
+        private static void StopInternal(bool navigateBack)
         {
             if (ReplayVideoExporter.IsExporting)
             {
@@ -1106,30 +1235,125 @@ namespace BetterAdofai.Modules.Replay
             _nextEventIndex = 0;
 
             Time.timeScale = 1f;
+            AudioListener.pause = false;
+            if (scrController.instance != null)
+            {
+                scrController.instance.audioPaused = false;
+            }
+            if (scrConductor.instance != null && scrConductor.instance.song != null)
+            {
+                try { scrConductor.instance.song.Stop(); } catch { }
+            }
+
             DisplayModule.ReplayMetricsOverride = null;
             DisplayModule.ReplayJudgementOverride = null;
             GhostOverlay.Destroy();
             CleanupTempEmbeddedLevel();
 
-            if (returnToLobby)
+            if (navigateBack)
             {
-                try
+                _pendingReturnNavigation = true;
+            }
+        }
+
+        private static void ExecuteReturnNavigation()
+        {
+            Time.timeScale = 1f;
+            AudioListener.pause = false;
+            GCS.internalLevelName = null;
+
+            // 검정 화면 전환 패널이 남아 있으면 즉시 해제합니다.
+            try
+            {
+                if (scrLoader.instance != null)
                 {
-                    ADOBase.GoToLevelSelect();
+                    AccessTools.Method(typeof(scrLoader), "WipeFromBlack")?.Invoke(scrLoader.instance, null);
                 }
-                catch
+                if (scrUIController.instance != null)
                 {
-                    SceneManager.LoadScene("scnLevelSelect");
+                    scrUIController.instance.WipeFromBlack();
                 }
             }
+            catch
+            {
+                // Ignore UI wipe cleanup failure.
+            }
+
+            ReplayOriginContext origin = _returnOrigin;
+            _returnOrigin = null;
+
+            try
+            {
+                if (origin == null || origin.Kind == ReplayOriginKind.Lobby)
+                {
+                    GCS.customLevelPaths = null;
+                    GCS.sceneToLoad = GCNS.sceneLevelSelect;
+                    SceneManager.LoadScene(GCNS.sceneLevelSelect);
+                    return;
+                }
+
+                GCS.difficulty = (Difficulty)origin.Difficulty;
+                GCS.currentSpeedTrial = origin.SpeedMultiplier > 0.05f ? origin.SpeedMultiplier : 1f;
+                GCS.speedTrialMode = Math.Abs(GCS.currentSpeedTrial - 1f) > 0.001f;
+                GCS.checkpointNum = origin.CheckpointNum;
+
+                if (origin.Kind == ReplayOriginKind.Editor)
+                {
+                    GCS.customLevelPaths = null;
+                    if (!string.IsNullOrWhiteSpace(origin.LevelPath) && File.Exists(origin.LevelPath))
+                    {
+                        scnEditor.levelToOpenOnLoad = origin.LevelPath;
+                    }
+                    SceneManager.LoadScene("scnEditor");
+                    return;
+                }
+
+                if (origin.Kind == ReplayOriginKind.Custom &&
+                    !string.IsNullOrWhiteSpace(origin.LevelPath) &&
+                    File.Exists(origin.LevelPath))
+                {
+                    GCS.loadCustomFromBundle = false;
+                    GCS.customLevelId = string.Empty;
+                    GCS.customLevelPaths = new[] { origin.LevelPath };
+                    GCS.customLevelIndex = 0;
+                    SceneManager.LoadScene("scnGame");
+                    return;
+                }
+
+                if (origin.Kind == ReplayOriginKind.Official)
+                {
+                    if (!string.IsNullOrWhiteSpace(origin.SceneName) &&
+                        !string.Equals(origin.SceneName, "scnGame", StringComparison.OrdinalIgnoreCase))
+                    {
+                        SceneManager.LoadScene(origin.SceneName);
+                        return;
+                    }
+
+                    if (!string.IsNullOrWhiteSpace(origin.WorldString))
+                    {
+                        GCS.internalLevelName = origin.WorldString;
+                        SceneManager.LoadScene("scnGame");
+                        return;
+                    }
+                }
+            }
+            catch (Exception ex)
+            {
+                Main.ModEntry?.Logger.Warning($"[Replay] 원래 화면 복귀 실패, 로비로 이동합니다: {ex.Message}");
+            }
+
+            GCS.internalLevelName = null;
+            GCS.customLevelPaths = null;
+            GCS.sceneToLoad = GCNS.sceneLevelSelect;
+            SceneManager.LoadScene(GCNS.sceneLevelSelect);
         }
 
         private static void TryAttachPendingReplay()
         {
             if (Time.unscaledTime > _launchTimeoutAt)
             {
-                ReplayRecorder.ShowToast(Loc.T("replay.error.launch_failed"));
-                StopInternal(returnToLobby: false);
+                ReplayRecorder.ShowToast(Loc.T("replay.error.launch_failed"), 3.5f);
+                StopInternal(navigateBack: true);
                 return;
             }
 
