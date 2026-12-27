@@ -195,6 +195,36 @@ namespace BetterAdofai.Modules.Replay
     }
 
     [ModulePatch(typeof(ReplayModule))]
+    [HarmonyPatch(typeof(scrUIController), "DifficultyArrowPressed")]
+    internal static class ReplayBlockDifficultyArrowPatch
+    {
+        private static bool Prefix()
+        {
+            return !(ReplayPlayer.IsPlaying || ReplayPlayer.HasPendingLaunch);
+        }
+    }
+
+    [ModulePatch(typeof(ReplayModule))]
+    [HarmonyPatch(typeof(scrUIController), "ShowDifficultyContainer")]
+    internal static class ReplayBlockShowDifficultyPatch
+    {
+        private static bool Prefix()
+        {
+            return !(ReplayPlayer.IsPlaying || ReplayPlayer.HasPendingLaunch);
+        }
+    }
+
+    [ModulePatch(typeof(ReplayModule))]
+    [HarmonyPatch(typeof(Persistence), "SetDefaultDifficulty")]
+    internal static class ReplayBlockSaveDifficultyPatch
+    {
+        private static bool Prefix()
+        {
+            return !(ReplayPlayer.IsPlaying || ReplayPlayer.HasPendingLaunch);
+        }
+    }
+
+    [ModulePatch(typeof(ReplayModule))]
     [HarmonyPatch(typeof(scrMistakesManager), "Save")]
     internal static class ReplayBlockSavePatch
     {
@@ -392,6 +422,8 @@ namespace BetterAdofai.Modules.Replay
             AccessTools.Field(typeof(scnGame), "currentSongKey");
         private static readonly System.Reflection.FieldInfo IndependentUpdateField =
             AccessTools.Field(typeof(scnGame), "_isIndependentUpdateField");
+        private static readonly System.Reflection.MethodInfo UpdateDifficultyUiMethod =
+            AccessTools.Method(typeof(scrUIController), "UpdateDifficultyUI");
 
         private static ReplayData _pendingPrimary;
         private static ReplayData _pendingGhost;
@@ -671,6 +703,8 @@ namespace BetterAdofai.Modules.Replay
             {
                 return;
             }
+
+            EnforceRecordedDifficulty();
 
             var ctrl = scrController.instance;
             var conductor = scrConductor.instance;
@@ -1583,6 +1617,20 @@ namespace BetterAdofai.Modules.Replay
             _notifiedYtTimeout = false;
             IsPlaying = true;
 
+            EnforceRecordedDifficulty();
+            try
+            {
+                if (scrUIController.instance != null)
+                {
+                    scrUIController.instance.MinimizeDifficultyContainer();
+                    UpdateDifficultyUiMethod?.Invoke(scrUIController.instance, new object[] { (Difficulty)_currentReplay.Header.Difficulty });
+                }
+            }
+            catch
+            {
+                // Ignore difficulty UI hide error.
+            }
+
             ApplyDisplayOverrides();
 
             if (_pendingGhost != null)
@@ -2016,6 +2064,31 @@ namespace BetterAdofai.Modules.Replay
             if (conductor.song != null)
             {
                 conductor.song.pitch = _basePitch * _playbackSpeed;
+            }
+        }
+
+        private static void EnforceRecordedDifficulty()
+        {
+            if (_currentReplay == null || _currentReplay.Header == null)
+            {
+                return;
+            }
+
+            Difficulty recorded = (Difficulty)_currentReplay.Header.Difficulty;
+            if (GCS.difficulty != recorded)
+            {
+                GCS.difficulty = recorded;
+                try
+                {
+                    if (scrUIController.instance != null)
+                    {
+                        UpdateDifficultyUiMethod?.Invoke(scrUIController.instance, new object[] { recorded });
+                    }
+                }
+                catch
+                {
+                    // Ignore UI update failure.
+                }
             }
         }
 
