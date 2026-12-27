@@ -586,12 +586,25 @@ namespace BetterAdofai.Modules.Replay
 
         private static void PopulateCustomMetadata(ReplayHeader h, ReplayBody body, scnGame game, bool allowEmbedIfUnsaved)
         {
+            string resolvedPath = game != null ? game.levelPath : null;
+            if (string.IsNullOrWhiteSpace(resolvedPath))
+            {
+                resolvedPath = ADOBase.levelPath;
+            }
+            if (string.IsNullOrWhiteSpace(resolvedPath) &&
+                GCS.customLevelPaths != null &&
+                GCS.customLevelIndex >= 0 &&
+                GCS.customLevelIndex < GCS.customLevelPaths.Length)
+            {
+                resolvedPath = GCS.customLevelPaths[GCS.customLevelIndex];
+            }
+
+            h.LevelPath = resolvedPath ?? string.Empty;
+
             if (game == null)
             {
                 return;
             }
-
-            h.LevelPath = game.levelPath ?? string.Empty;
 
             if (game.levelData != null)
             {

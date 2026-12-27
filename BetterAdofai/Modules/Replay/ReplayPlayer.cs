@@ -99,6 +99,12 @@ namespace BetterAdofai.Modules.Replay
         private static readonly ReplayGhostOverlay GhostOverlay = new ReplayGhostOverlay();
         private static readonly System.Reflection.FieldInfo PlayerReleasedField =
             AccessTools.Field(typeof(scrPlayer), "validInputWasReleasedThisFrame");
+        private static readonly System.Reflection.FieldInfo VfxIndexField =
+            AccessTools.Field(typeof(scrVfxPlus), "currentVfxIndex");
+        private static readonly System.Reflection.FieldInfo BackgroundsLoadedField =
+            AccessTools.Field(typeof(scnGame), "backgroundsLoaded");
+        private static readonly System.Reflection.FieldInfo FloorSpritesLoadedField =
+            AccessTools.Field(typeof(scnGame), "floorSpritesLoaded");
 
         private static ReplayData _pendingPrimary;
         private static ReplayData _pendingGhost;
@@ -109,6 +115,7 @@ namespace BetterAdofai.Modules.Replay
         private static ReplayData _currentReplay;
         private static int _nextEventIndex;
         private static bool _awaitingGameplayStart;
+        private static float _attachStartedAt;
         private static bool _hasReachedEnd;
         private static float _basePitch = 1f;
         private static float _playbackSpeed = 1f;
@@ -263,6 +270,7 @@ namespace BetterAdofai.Modules.Replay
                         return false;
                     }
 
+                    GCS.internalLevelName = string.Empty;
                     GCS.customLevelPaths = new[] { levelPath };
                     GCS.customLevelIndex = 0;
 
@@ -382,9 +390,26 @@ namespace BetterAdofai.Modules.Replay
                 return false;
             }
 
-            if (ADOBase.customLevel != null && ADOBase.customLevel.isLoading)
+            if (scrUIController.instance != null && scrUIController.instance.isWipingToBlack)
             {
                 return false;
+            }
+
+            var custom = ADOBase.customLevel;
+            if (custom != null)
+            {
+                if (custom.isLoading)
+                {
+                    return false;
+                }
+
+                // 장식·배경·타일 스프라이트 로드가 끝날 때까지 대기(최대 6초 안전 타임아웃)해 장식/이펙트 누락을 방지합니다.
+                bool bgLoaded = BackgroundsLoadedField == null || (bool)BackgroundsLoadedField.GetValue(custom);
+                bool floorLoaded = FloorSpritesLoadedField == null || (bool)FloorSpritesLoadedField.GetValue(custom);
+                if ((!bgLoaded || !floorLoaded) && (Time.unscaledTime - _attachStartedAt) < 6f)
+                {
+                    return false;
+                }
             }
 
             return ctrl.currentState == States.Start;
@@ -509,6 +534,8 @@ namespace BetterAdofai.Modules.Replay
 
             try
             {
+                ResetDecorationsAndEffectsBeforeScrub(lm);
+
                 ctrl.Scrub(clamped, false);
                 _hasReachedEnd = false;
 
@@ -518,6 +545,8 @@ namespace BetterAdofai.Modules.Replay
                 conductor.ScrubMusicToTime(targetTime);
                 conductor.songposition_minusi = targetTime;
                 _manualPausedSongPos = targetTime;
+
+                RestoreDecorationsAndEffectsAtScrub(clamped, targetTime);
 
                 ApplyPlaybackSpeed(conductor);
                 RebuildMistakesUpToSeq(ctrl, clamped);
@@ -696,6 +725,7 @@ namespace BetterAdofai.Modules.Replay
             _pendingPrimary = null;
             _nextEventIndex = 0;
             _awaitingGameplayStart = true;
+            _attachStartedAt = Time.unscaledTime;
             _hasReachedEnd = false;
             IsPlaying = true;
 
@@ -774,9 +804,104 @@ namespace BetterAdofai.Modules.Replay
             }
         }
 
+        private static void ResetDecorationsAndEffectsBeforeScrub(scrLevelMaker lm)
+        {
+            try
+            {
+                var decManager = scrDecorationManager.instance;
+                if (decManager != null)
+                {
+                    decManager.ResetDecorations();
+                    decManager.ResetDecorationHitboxEvents();
+                }
+
+                if (lm != null && lm.listFloors != null)
+                {
+                    for (int i = 0; i < lm.listFloors.Count; i++)
+                    {
+                        var floor = lm.listFloors[i];
+                        if (floor == null)
+                        {
+                            continue;
+                        }
+
+                        var floorEffects = floor.GetComponents<ffxPlusBase>();
+                        for (int j = 0; j < floorEffects.Length; j++)
+                        {
+                            if (floorEffects[j] != null)
+                            {
+                                floorEffects[j].triggered = false;
+                            }
+                        }
+                    }
+                }
+
+                var vfx = scrVfxPlus.instance;
+                if (vfx != null && vfx.effects != null)
+                {
+                    for (int i = 0; i < vfx.effects.Count; i++)
+                    {
+                        if (vfx.effects[i] != null)
+                        {
+                            vfx.effects[i].triggered = false;
+                        }
+                    }
+                }
+            }
+            catch
+            {
+                // Ignore cleanup failure on scenes without decorations/VFX.
+            }
+        }
+
+        private static void RestoreDecorationsAndEffectsAtScrub(int targetSeqId, double targetTime)
+        {
+            try
+            {
+                var game = scnGame.instance;
+                if (game != null)
+                {
+                    game.PrepVfx(targetSeqId, false);
+                }
+
+                var vfx = scrVfxPlus.instance;
+                if (vfx != null)
+                {
+                    vfx.ScrubToTime((float)targetTime);
+
+                    if (VfxIndexField != null && vfx.effects != null)
+                    {
+                        int nextIdx = 0;
+                        while (nextIdx < vfx.effects.Count)
+                        {
+                            var fx = vfx.effects[nextIdx];
+                            if (fx != null && !fx.triggered && (fx.startTime + fx.startEffectOffset) > targetTime)
+                            {
+                                break;
+                            }
+                            nextIdx++;
+                        }
+                        VfxIndexField.SetValue(vfx, nextIdx);
+                    }
+
+                    if (vfx.videoBG != null && vfx.videoBG.gameObject.activeSelf && vfx.videoBG.isPrepared)
+                    {
+                        vfx.videoBG.time = Math.Max(0d, targetTime - vfx.vidOffset);
+                    }
+                }
+            }
+            catch (Exception ex)
+            {
+                Main.ModEntry?.Logger.Warning($"[Replay] 장식/이펙트 상태 복원 중 오류: {ex.Message}");
+            }
+        }
+
         private static void ApplyPlaybackSpeed(scrConductor conductor)
         {
-            Time.timeScale = _playbackSpeed;
+            if (Math.Abs(Time.timeScale - _playbackSpeed) > 0.0001f)
+            {
+                Time.timeScale = _playbackSpeed;
+            }
             if (conductor.song != null)
             {
                 conductor.song.pitch = _basePitch * _playbackSpeed;

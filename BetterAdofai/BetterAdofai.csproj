@@ -106,6 +106,10 @@
             <HintPath>$(AdofaiDir)\A Dance of Fire and Ice_Data\Managed\UnityEngine.UIModule.dll</HintPath>
             <Private>false</Private>
         </Reference>
+        <Reference Include="UnityEngine.VideoModule">
+            <HintPath>$(AdofaiDir)\A Dance of Fire and Ice_Data\Managed\UnityEngine.VideoModule.dll</HintPath>
+            <Private>false</Private>
+        </Reference>
         <Reference Include="UnityModManager">
             <HintPath>$(AdofaiDir)\A Dance of Fire and Ice_Data\Managed\UnityModManager\UnityModManager.dll</HintPath>
             <Private>false</Private>
