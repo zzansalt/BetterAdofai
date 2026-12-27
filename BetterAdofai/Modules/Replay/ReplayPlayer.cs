@@ -7,6 +7,7 @@ using DG.Tweening;
 using HarmonyLib;
 using UnityEngine;
 using UnityEngine.SceneManagement;
+using UnityModManagerNet;
 
 namespace BetterAdofai.Modules.Replay
 {
@@ -255,6 +256,19 @@ namespace BetterAdofai.Modules.Replay
     }
 
     [ModulePatch(typeof(ReplayModule))]
+    [HarmonyPatch(typeof(scnGame), "LoadLevel")]
+    internal static class ReplayEnsureYouTubeStreamPatch
+    {
+        private static void Prefix()
+        {
+            if (ReplayPlayer.HasPendingLaunch || ReplayPlayer.IsPlaying)
+            {
+                ReplayPlayer.EnsureYouTubeStreamSongUrlProperty();
+            }
+        }
+    }
+
+    [ModulePatch(typeof(ReplayModule))]
     [HarmonyPatch(typeof(scnGame), "LoadAndPlayLevel")]
     internal static class ReplayLoadFailGuardPatch
     {
@@ -374,6 +388,8 @@ namespace BetterAdofai.Modules.Replay
             AccessTools.Field(typeof(scnGame), "backgroundsLoaded");
         private static readonly System.Reflection.FieldInfo FloorSpritesLoadedField =
             AccessTools.Field(typeof(scnGame), "floorSpritesLoaded");
+        private static readonly System.Reflection.FieldInfo CurrentSongKeyField =
+            AccessTools.Field(typeof(scnGame), "currentSongKey");
         private static readonly System.Reflection.FieldInfo IndependentUpdateField =
             AccessTools.Field(typeof(scnGame), "_isIndependentUpdateField");
 
@@ -398,6 +414,9 @@ namespace BetterAdofai.Modules.Replay
         private static bool _showJudgementCounter = true;
         private static float _launchTimeoutAt;
         private static double _manualPausedSongPos;
+        private static bool _isLoadingYouTubeStream;
+        private static bool _notifiedYtMissing;
+        private static bool _notifiedYtTimeout;
 
         // 자유 카메라 패닝/줌 상태
         private static Vector2 _cameraPanOffset = Vector2.zero;
@@ -415,6 +434,7 @@ namespace BetterAdofai.Modules.Replay
         public static bool IsTriggeringRecordedFail { get; private set; }
         public static bool IsPaused => _isPaused;
         public static bool HasReachedEnd => _hasReachedEnd;
+        public static bool IsLoadingYouTubeStream => _isLoadingYouTubeStream;
         public static float PlaybackSpeed => _playbackSpeed;
         public static bool HideHud => _hideHudForCapture;
         public static bool ShowDisplayMetrics => _showDisplayMetrics;
@@ -603,6 +623,7 @@ namespace BetterAdofai.Modules.Replay
                     }
 
                     // ADOBase.isInternalLevel은 GCS.internalLevelName != null을 검사하므로 반드시 null로 비웁니다.
+                    EnsureYouTubeStreamSongUrlProperty();
                     GCS.internalLevelName = null;
                     GCS.loadCustomFromBundle = false;
                     GCS.customLevelId = string.Empty;
@@ -763,9 +784,154 @@ namespace BetterAdofai.Modules.Replay
                 {
                     return false;
                 }
+
+                // YouTubeStream 맵은 외부 .ogg 스트리밍 다운로드가 완료될 때까지 자동 시작을 대기합니다.
+                if (IsWaitingForYouTubeStream(custom))
+                {
+                    _isLoadingYouTubeStream = true;
+                    return false;
+                }
             }
 
+            _isLoadingYouTubeStream = false;
             return ctrl.state == States.Start;
+        }
+
+        public static void EnsureYouTubeStreamSongUrlProperty()
+        {
+            if (!IsYouTubeStreamModActive())
+            {
+                return;
+            }
+
+            try
+            {
+                if (GCS.settingsInfo == null ||
+                    !GCS.settingsInfo.TryGetValue("SongSettings", out var songSettingsInfo) ||
+                    songSettingsInfo == null ||
+                    songSettingsInfo.propertiesInfo == null ||
+                    songSettingsInfo.propertiesInfo.ContainsKey("songURL"))
+                {
+                    return;
+                }
+
+                // YouTubeStream은 scnEditor.Awake에서만 songURL 프로퍼티를 등록하므로,
+                // 에디터를 거치지 않고 로비에서 바로 리플레이를 열 때도 디코딩되도록 먼저 등록합니다.
+                Type setupType = AccessTools.TypeByName("YouTubeStream.MainPatch.SetupProperties");
+                var prefix = setupType != null ? AccessTools.Method(setupType, "Prefix") : null;
+                prefix?.Invoke(null, null);
+            }
+            catch (Exception ex)
+            {
+                Main.ModEntry?.Logger.Warning($"[Replay] YouTubeStream songURL 프로퍼티 선등록 실패: {ex.Message}");
+            }
+        }
+
+        private static bool IsYouTubeStreamModActive()
+        {
+            try
+            {
+                var mod = UnityModManager.FindMod("YouTubeStream");
+                if (mod != null)
+                {
+                    return mod.Enabled && mod.Active;
+                }
+            }
+            catch
+            {
+                // Fall back to reflection below.
+            }
+
+            try
+            {
+                Type mainType = AccessTools.TypeByName("YouTubeStream.Main");
+                var enabledProp = mainType != null ? AccessTools.Property(mainType, "IsEnabled") : null;
+                return enabledProp != null && (bool)enabledProp.GetValue(null, null);
+            }
+            catch
+            {
+                return false;
+            }
+        }
+
+        private static bool TryGetYouTubeStreamSongUrl(scnGame custom, out string songUrl)
+        {
+            songUrl = null;
+            if (custom == null || custom.levelData == null)
+            {
+                return false;
+            }
+
+            if (!string.IsNullOrEmpty(custom.levelData.songFilename))
+            {
+                return false;
+            }
+
+            var songSettings = custom.levelData.songSettings;
+            if (songSettings == null)
+            {
+                return false;
+            }
+
+            if (!songSettings.TryGet("songURL", out string url) || string.IsNullOrWhiteSpace(url))
+            {
+                return false;
+            }
+
+            songUrl = url.Trim();
+            return true;
+        }
+
+        private static bool IsWaitingForYouTubeStream(scnGame custom)
+        {
+            if (!TryGetYouTubeStreamSongUrl(custom, out string songUrl))
+            {
+                return false;
+            }
+
+            if (!IsYouTubeStreamModActive())
+            {
+                if (!_notifiedYtMissing)
+                {
+                    _notifiedYtMissing = true;
+                    ReplayRecorder.ShowToast(Loc.T("replay.toast.youtubestream_missing"), 4f);
+                }
+                return false;
+            }
+
+            string expectedKey;
+            try
+            {
+                expectedKey = Path.GetFileName(songUrl) + ".ogg*external";
+            }
+            catch
+            {
+                return false;
+            }
+
+            string currentKey = CurrentSongKeyField != null ? CurrentSongKeyField.GetValue(custom) as string : null;
+            var conductor = scrConductor.instance;
+            bool loaded = string.Equals(currentKey, expectedKey, StringComparison.Ordinal) &&
+                conductor != null &&
+                conductor.song != null &&
+                conductor.song.clip != null;
+
+            if (loaded)
+            {
+                return false;
+            }
+
+            if ((Time.unscaledTime - _attachStartedAt) >= 60f)
+            {
+                if (!_notifiedYtTimeout)
+                {
+                    _notifiedYtTimeout = true;
+                    ReplayRecorder.ShowToast(Loc.T("replay.toast.youtubestream_timeout"), 4f);
+                }
+                return false;
+            }
+
+            return true;
         }
 
         public static void TogglePause()
@@ -1254,6 +1420,9 @@ namespace BetterAdofai.Modules.Replay
             IsTriggeringRecordedFail = false;
             _awaitingGameplayStart = false;
             _hasReachedEnd = false;
+            _isLoadingYouTubeStream = false;
+            _notifiedYtMissing = false;
+            _notifiedYtTimeout = false;
             _isPaused = false;
             _hideHudForCapture = false;
             _playbackSpeed = 1f;
@@ -1409,6 +1578,9 @@ namespace BetterAdofai.Modules.Replay
             _awaitingGameplayStart = true;
             _attachStartedAt = Time.unscaledTime;
             _hasReachedEnd = false;
+            _isLoadingYouTubeStream = false;
+            _notifiedYtMissing = false;
+            _notifiedYtTimeout = false;
             IsPlaying = true;
 
             ApplyDisplayOverrides();

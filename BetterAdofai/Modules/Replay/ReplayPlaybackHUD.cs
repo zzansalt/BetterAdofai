@@ -53,6 +53,11 @@ namespace BetterAdofai.Modules.Replay
                 return;
             }
 
+            if (ReplayPlayer.IsLoadingYouTubeStream)
+            {
+                DrawYouTubeStreamLoadingBadge(theme);
+            }
+
             DrawGhostBadge(theme);
             DrawBottomControlBar(theme);
 
@@ -296,6 +301,15 @@ namespace BetterAdofai.Modules.Replay
                     e.Use();
                 }
             }
+        }
+
+        private static void DrawYouTubeStreamLoadingBadge(SettingsTheme theme)
+        {
+            float width = Mathf.Min(420f, Screen.width - 40f);
+            var rect = new Rect((Screen.width - width) * 0.5f, 20f, width, 42f);
+            GUILayout.BeginArea(rect, theme.UpdateBanner);
+            GUILayout.Label(Loc.T("replay.hud.loading_youtubestream"), theme.RowName);
+            GUILayout.EndArea();
         }
 
         private static void DrawGhostBadge(SettingsTheme theme)
