@@ -513,6 +513,7 @@ namespace BetterAdofai.Modules.Replay
         public static bool ShowJudgementCounter => _showJudgementCounter;
         public static ReplayData CurrentReplay => _currentReplay;
         public static ReplayGhostOverlay Ghost => GhostOverlay;
+        internal static ReplayOriginContext ReturnOrigin => _returnOrigin;
         public static bool IsFreeCameraActive =>
             _cameraPanOffset.sqrMagnitude > 0.0004f || Math.Abs(_cameraZoomScale - 1f) > 0.01f;
 
@@ -624,9 +625,10 @@ namespace BetterAdofai.Modules.Replay
                 return false;
             }
 
+            ReplayOriginContext preservedOrigin = ReplayHubUI.CurrentOrigin ?? _returnOrigin ?? ReplayOriginContext.CaptureCurrent();
             StopInternal(navigateBack: false);
 
-            _returnOrigin = ReplayHubUI.CurrentOrigin ?? ReplayOriginContext.CaptureCurrent();
+            _returnOrigin = preservedOrigin;
             var settings = ReplayModule.CurrentSettings;
             _showDisplayMetrics = videoJob != null ? videoJob.ShowDisplay : (settings == null || settings.DefaultShowDisplayInReplay);
             _showJudgementCounter = videoJob != null ? videoJob.ShowJudgement : (settings == null || settings.DefaultShowJudgementInReplay);
@@ -636,13 +638,22 @@ namespace BetterAdofai.Modules.Replay
             _hasReachedEnd = false;
             _manualPausedSongPos = 0d;
 
+            int effectiveStartSeq = startSeqId > 0 ? startSeqId : Math.Max(0, primary.Header.StartSeqId);
             _pendingPrimary = primary;
             _pendingGhost = ghost;
-            _pendingStartSeqId = Math.Max(0, startSeqId);
+            _pendingStartSeqId = effectiveStartSeq;
             _pendingVideoJob = videoJob;
             _launchTimeoutAt = Time.unscaledTime + 10f;
 
             ReplayHubUI.Close();
+
+            // 일시정지 메뉴(PauseMenu)가 열린 상태에서 리플레이를 시작할 때도 컨트롤러가 멈춰있지 않도록 복구합니다.
+            if (scrController.instance != null)
+            {
+                scrController.instance.paused = false;
+                scrController.instance.audioPaused = false;
+                scrController.instance.enabled = true;
+            }
 
             var h = primary.Header;
             GCS.difficulty = (Difficulty)h.Difficulty;
@@ -762,11 +773,11 @@ namespace BetterAdofai.Modules.Replay
                     _awaitingGameplayStart = false;
                     EnsureBaseStateCaptured(conductor, scrLevelMaker.instance);
 
-                    if (_pendingStartSeqId > 0)
+                    if (_pendingStartSeqId > 0 && ctrl.currentSeqID != _pendingStartSeqId)
                     {
                         SeekToTile(_pendingStartSeqId);
-                        _pendingStartSeqId = 0;
                     }
+                    _pendingStartSeqId = 0;
 
                     if (_pendingVideoJob != null)
                     {
@@ -2455,7 +2466,7 @@ namespace BetterAdofai.Modules.Replay
                 for (int i = 0; i < events.Count; i++)
                 {
                     ReplayEvent ev = events[i];
-                    if (ev.SeqId > seqId)
+                    if (ev.SeqId >= seqId)
                     {
                         break;
                     }

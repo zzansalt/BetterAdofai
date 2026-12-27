@@ -86,9 +86,12 @@ namespace BetterAdofai.Modules.Replay
         private GUIStyle _judgeValueStyle;
         private Font _cachedJudgeFont;
 
-        // 영상 내보내기 구간 입력 버퍼
+        // 영상 내보내기 구간 입력 버퍼 & FFmpeg 경로 캐시
         private string _clipStartInput = "0";
         private string _clipEndInput = "0";
+        private string _cachedFfmpegConfig;
+        private string _cachedFfmpegResolved;
+        private bool _hasFfmpegCache;
 
         public static bool IsOpen { get; private set; }
         internal static ReplayOriginContext CurrentOrigin { get; private set; }
@@ -101,10 +104,27 @@ namespace BetterAdofai.Modules.Replay
         public static void Open()
         {
             var host = ReplayOverlayHost.EnsureInstance();
-            CurrentOrigin = ReplayOriginContext.CaptureCurrent();
+            if (ReplayPlayer.IsPlaying)
+            {
+                // 리플레이 재생 중에 설정에서 허브를 다시 연 경우 임시 리플레이 씬이 아닌 원래 복귀 지점을 보존하고 재생을 일시정지합니다.
+                CurrentOrigin = ReplayPlayer.ReturnOrigin ?? CurrentOrigin ?? ReplayOriginContext.CaptureCurrent();
+                if (!ReplayPlayer.IsPaused)
+                {
+                    ReplayPlayer.SetPaused(true);
+                }
+            }
+            else
+            {
+                CurrentOrigin = ReplayOriginContext.CaptureCurrent();
+            }
+
             IsOpen = true;
             host.SetClickBlockerActive(true);
-            _activeInstance?.RefreshList();
+            if (_activeInstance != null)
+            {
+                _activeInstance._hasFfmpegCache = false;
+                _activeInstance.RefreshList();
+            }
         }
 
         public static void Close()
@@ -320,7 +340,9 @@ namespace BetterAdofai.Modules.Replay
 
             string resultTag = h.Result == ReplayResult.Cleared
                 ? "CLEAR"
-                : string.Format(CultureInfo.InvariantCulture, "FAIL {0:0.0}%", h.ProgressPercent);
+                : (h.Result == ReplayResult.Aborted
+                    ? string.Format(CultureInfo.InvariantCulture, "ABORT {0:0.0}%", h.ProgressPercent)
+                    : string.Format(CultureInfo.InvariantCulture, "FAIL {0:0.0}%", h.ProgressPercent));
             string meta = string.Format(
                 CultureInfo.InvariantCulture,
                 "{0}  ·  {1}  ·  X-ACC {2:0.00}%  ·  {3:0.##}x",
@@ -530,7 +552,14 @@ namespace BetterAdofai.Modules.Replay
             }
             GUILayout.EndHorizontal();
 
-            string detectedFfmpeg = ReplayVideoExporter.FindFfmpegExecutable(settings.FfmpegPath);
+            string cfgPath = settings.FfmpegPath ?? string.Empty;
+            if (!_hasFfmpegCache || !string.Equals(_cachedFfmpegConfig, cfgPath, StringComparison.Ordinal))
+            {
+                _cachedFfmpegConfig = cfgPath;
+                _cachedFfmpegResolved = ReplayVideoExporter.FindFfmpegExecutable(cfgPath);
+                _hasFfmpegCache = true;
+            }
+            string detectedFfmpeg = _cachedFfmpegResolved;
             if (string.IsNullOrEmpty(detectedFfmpeg))
             {
                 GUILayout.BeginVertical(theme.WarningBanner);
@@ -1044,8 +1073,31 @@ namespace BetterAdofai.Modules.Replay
             int size = general != null ? general.FontSize : 14;
             _theme.EnsureReady(accent, font, size);
 
-            _hub.Draw(_theme);
-            _hud.Draw(_theme);
+            try
+            {
+                _hub.Draw(_theme);
+            }
+            catch (ArgumentException)
+            {
+                // Ignore transient IMGUI Layout/Repaint control-count mismatch on dynamic state transitions.
+            }
+            catch (Exception ex)
+            {
+                Main.ModEntry?.Logger.Error($"[ReplayHubUI] OnGUI error: {ex.Message}");
+            }
+
+            try
+            {
+                _hud.Draw(_theme);
+            }
+            catch (ArgumentException)
+            {
+                // Ignore transient IMGUI Layout/Repaint control-count mismatch.
+            }
+            catch (Exception ex)
+            {
+                Main.ModEntry?.Logger.Error($"[ReplayPlaybackHUD] OnGUI error: {ex.Message}");
+            }
         }
 
         private void OnDestroy()

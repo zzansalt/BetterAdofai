@@ -114,6 +114,7 @@ namespace BetterAdofai.Modules.Replay
     {
         private const float FrameSampleInterval = 1f / 60f;
 
+        private static readonly KeyCode[] TrackedKeys = BuildTrackedKeys();
         private static readonly Queue<float> KeyPressTimes = new Queue<float>(64);
 
         private static ReplayData _activeRun;
@@ -153,7 +154,12 @@ namespace BetterAdofai.Modules.Replay
                 return;
             }
 
-            _activeRun = CreateNewRun(ctrl, startSeqId);
+            // WaitForStartCo가 키 입력 직후 Start_Rewind(-1)을 호출하므로 음수일 때는 현재 체크포인트/타일을 유지합니다.
+            int resolvedStartSeq = startSeqId >= 0
+                ? startSeqId
+                : Math.Max(0, Math.Max(ctrl != null ? ctrl.currentSeqID : 0, GCS.checkpointNum));
+
+            _activeRun = CreateNewRun(ctrl, resolvedStartSeq);
             _lastCompletedRun = null;
             _isRecording = true;
             _activeRunSaved = false;
@@ -369,7 +375,9 @@ namespace BetterAdofai.Modules.Replay
                 _isRecording = false;
                 ReplayResult inferred = ctrl != null && ctrl.state == States.Won
                     ? ReplayResult.Cleared
-                    : ReplayResult.Failed;
+                    : (ctrl != null && (ctrl.state == States.Fail || ctrl.state == States.Fail2)
+                        ? ReplayResult.Failed
+                        : ReplayResult.Aborted);
                 FinalizeHeaderStats(_activeRun, ctrl, inferred);
                 _lastCompletedRun = _activeRun;
             }
@@ -871,17 +879,38 @@ namespace BetterAdofai.Modules.Replay
 
         private static void CapturePressedKey()
         {
-            for (KeyCode k = KeyCode.A; k <= KeyCode.Z; k++)
+            for (int i = 0; i < TrackedKeys.Length; i++)
             {
-                if (Input.GetKeyDown(k)) { _lastKeyCode = (int)k; return; }
+                KeyCode key = TrackedKeys[i];
+                if (Input.GetKeyDown(key))
+                {
+                    _lastKeyCode = (int)key;
+                    return;
+                }
             }
-            for (KeyCode k = KeyCode.Alpha0; k <= KeyCode.Alpha9; k++)
+        }
+
+        private static KeyCode[] BuildTrackedKeys()
+        {
+            var keys = new List<KeyCode>(96);
+            for (KeyCode k = KeyCode.A; k <= KeyCode.Z; k++) keys.Add(k);
+            for (KeyCode k = KeyCode.Alpha0; k <= KeyCode.Alpha9; k++) keys.Add(k);
+            for (KeyCode k = KeyCode.Keypad0; k <= KeyCode.Keypad9; k++) keys.Add(k);
+
+            keys.AddRange(new[]
             {
-                if (Input.GetKeyDown(k)) { _lastKeyCode = (int)k; return; }
-            }
-            if (Input.GetKeyDown(KeyCode.Space)) { _lastKeyCode = (int)KeyCode.Space; return; }
-            if (Input.GetKeyDown(KeyCode.Mouse0)) { _lastKeyCode = (int)KeyCode.Mouse0; return; }
-            if (Input.GetKeyDown(KeyCode.Mouse1)) { _lastKeyCode = (int)KeyCode.Mouse1; }
+                KeyCode.Space, KeyCode.Return, KeyCode.Tab, KeyCode.Backspace,
+                KeyCode.LeftShift, KeyCode.RightShift,
+                KeyCode.LeftControl, KeyCode.RightControl,
+                KeyCode.LeftAlt, KeyCode.RightAlt,
+                KeyCode.UpArrow, KeyCode.DownArrow, KeyCode.LeftArrow, KeyCode.RightArrow,
+                KeyCode.Comma, KeyCode.Period, KeyCode.Slash, KeyCode.Semicolon,
+                KeyCode.Quote, KeyCode.LeftBracket, KeyCode.RightBracket,
+                KeyCode.Minus, KeyCode.Equals, KeyCode.BackQuote, KeyCode.Backslash,
+                KeyCode.Mouse0, KeyCode.Mouse1, KeyCode.Mouse2
+            });
+
+            return keys.ToArray();
         }
 
         private static bool IsTypingInUiInput()
