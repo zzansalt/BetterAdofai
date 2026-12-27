@@ -178,6 +178,21 @@ namespace BetterAdofai.Modules.Replay
     }
 
     [ModulePatch(typeof(ReplayModule))]
+    [HarmonyPatch(typeof(scrConductor), "PlayHitTimes")]
+    internal static class ReplayBlockHitSoundsWhenPausedPatch
+    {
+        private static bool Prefix()
+        {
+            if (ReplayPlayer.IsPlaying && (ReplayPlayer.IsPaused || ReplayPlayer.IsScrubbing))
+            {
+                return false;
+            }
+
+            return true;
+        }
+    }
+
+    [ModulePatch(typeof(ReplayModule))]
     [HarmonyPatch(typeof(scrController), "TogglePauseGame")]
     internal static class ReplayBlockPauseMenuPatch
     {
@@ -432,6 +447,18 @@ namespace BetterAdofai.Modules.Replay
             AccessTools.Field(typeof(scnGame), "_isIndependentUpdateField");
         private static readonly System.Reflection.FieldInfo LastReportedPlayheadField =
             AccessTools.Field(typeof(scrConductor), "lastReportedPlayheadPosition");
+        private static readonly System.Reflection.FieldInfo HitSoundsDataField =
+            AccessTools.Field(typeof(scrConductor), "hitSoundsData");
+        private static readonly System.Reflection.FieldInfo HoldSoundsDataField =
+            AccessTools.Field(typeof(scrConductor), "holdSoundsData");
+        private static readonly System.Reflection.FieldInfo NextHitSoundField =
+            AccessTools.Field(typeof(scrConductor), "nextHitSoundToSchedule");
+        private static readonly System.Reflection.FieldInfo NextHoldSoundField =
+            AccessTools.Field(typeof(scrConductor), "nextHoldSoundToSchedule");
+        private static readonly System.Reflection.FieldInfo NextExtraTickField =
+            AccessTools.Field(typeof(scrConductor), "nextExtraTickToSchedule");
+        private static readonly System.Reflection.FieldInfo FloorOpacityLastFrameField =
+            AccessTools.Field(typeof(scrFloor), "opacityLastFrame");
         private static readonly System.Reflection.MethodInfo UpdateDifficultyUiMethod =
             AccessTools.Method(typeof(scrUIController), "UpdateDifficultyUI");
 
@@ -459,6 +486,8 @@ namespace BetterAdofai.Modules.Replay
         private static bool _isLoadingYouTubeStream;
         private static bool _notifiedYtMissing;
         private static bool _notifiedYtTimeout;
+        private static bool _capturedBasePitch;
+        private static bool _capturedFloorSnapshots;
 
         // 자유 카메라 패닝/줌 상태
         private static Vector2 _cameraPanOffset = Vector2.zero;
@@ -474,6 +503,7 @@ namespace BetterAdofai.Modules.Replay
         public static bool HasPendingLaunch => _pendingPrimary != null;
         public static bool IsInjectingInput { get; private set; }
         public static bool IsTriggeringRecordedFail { get; private set; }
+        public static bool IsScrubbing { get; private set; }
         public static bool IsPaused => _isPaused;
         public static bool HasReachedEnd => _hasReachedEnd;
         public static bool IsLoadingYouTubeStream => _isLoadingYouTubeStream;
@@ -724,22 +754,13 @@ namespace BetterAdofai.Modules.Replay
                 ReplayVideoExporter.TickPlayback(ctrl, conductor);
             }
 
-            // 레벨이 PlayerControl에 진입하면 초기 Seek / 영상 녹화 시작
+            // 레벨이 PlayerControl에 진입하면 초기 스냅샷·Seek·영상 녹화 시작
             if (_awaitingGameplayStart)
             {
                 if (ctrl.state == States.PlayerControl)
                 {
                     _awaitingGameplayStart = false;
-                    _basePitch = conductor.song != null && conductor.song.pitch > 0.01f
-                        ? conductor.song.pitch
-                        : (GCS.currentSpeedTrial > 0f ? GCS.currentSpeedTrial : 1f);
-
-                    var cam = scrCamera.instance;
-                    if (cam != null && !_savedOrigCamMult)
-                    {
-                        _origCameraUserMultiplier = cam.userSizeMultiplier > 0.01f ? cam.userSizeMultiplier : 1f;
-                        _savedOrigCamMult = true;
-                    }
+                    EnsureBaseStateCaptured(conductor, scrLevelMaker.instance);
 
                     if (_pendingStartSeqId > 0)
                     {
@@ -996,6 +1017,7 @@ namespace BetterAdofai.Modules.Replay
                 {
                     conductor.song.Pause();
                 }
+                ClearScheduledHitSounds(conductor);
                 var vfx = scrVfxPlus.instance;
                 if (vfx != null && vfx.videoBG != null && vfx.videoBG.isPlaying)
                 {
@@ -1018,7 +1040,9 @@ namespace BetterAdofai.Modules.Replay
                 if (conductor != null)
                 {
                     float targetPitch = _basePitch * _playbackSpeed;
+                    ClearScheduledHitSounds(conductor);
                     SyncConductorAndAudioToSongPos(conductor, _manualPausedSongPos, targetPitch, startPaused: false);
+                    RescheduleHitSoundsFromTile(conductor, ctrl != null ? ctrl.currentSeqID : 0);
                     double countdownOffset = GetCountdownOffset(conductor);
                     SyncVideoAfterScrub(_manualPausedSongPos, countdownOffset, targetPitch, wasPaused: false);
                 }
@@ -1045,7 +1069,10 @@ namespace BetterAdofai.Modules.Replay
                 double curPos = CurrentSongPos;
                 float targetPitch = _basePitch * _playbackSpeed;
                 Time.timeScale = _playbackSpeed;
+                ClearScheduledHitSounds(conductor);
                 SyncConductorAndAudioToSongPos(conductor, curPos, targetPitch, startPaused: false);
+                var ctrl = scrController.instance;
+                RescheduleHitSoundsFromTile(conductor, ctrl != null ? ctrl.currentSeqID : 0);
                 SyncVideoAfterScrub(curPos, GetCountdownOffset(conductor), targetPitch, wasPaused: false);
             }
         }
@@ -1115,6 +1142,7 @@ namespace BetterAdofai.Modules.Replay
             }
 
             _awaitingGameplayStart = false;
+            EnsureBaseStateCaptured(conductor, lm);
             ResetFreeCamera();
 
             bool wasPaused = _isPaused;
@@ -1127,8 +1155,9 @@ namespace BetterAdofai.Modules.Replay
 
             try
             {
-                // 1) 진행 중이던 DOTween·카메라·필터·타일·장식·VFX를 레벨 시작 상태로 완전 초기화합니다.
+                // 1) 진행 중이던 DOTween·카메라·필터·타일·장식·VFX·히트사운드를 레벨 시작 상태로 완전 초기화합니다.
                 //    PrepVfx와 ScrubToTime 내부 duration은 _basePitch(1x) 기준이므로 먼저 _basePitch로 맞춥니다.
+                ClearScheduledHitSounds(conductor);
                 float scrubPitch = _basePitch > 0.01f ? _basePitch : 1f;
                 if (conductor.song != null)
                 {
@@ -1139,7 +1168,16 @@ namespace BetterAdofai.Modules.Replay
                 ResetSceneVisualsForScrub(ctrl, lm, clamped);
 
                 // 2) forceDontStartMusicFourTilesBefore=true로 4박자 되감기 오프셋 없이 행성·VFX(0..actualTime)를 스냅합니다.
-                ctrl.Scrub(clamped, true);
+                //    IsScrubbing=true로 ctrl.Scrub 내부의 오차 있는 PlayHitTimes() 호출을 차단합니다.
+                IsScrubbing = true;
+                try
+                {
+                    ctrl.Scrub(clamped, true);
+                }
+                finally
+                {
+                    IsScrubbing = false;
+                }
                 _hasReachedEnd = false;
 
                 int actualSeq = Mathf.Clamp(ctrl.currentSeqID, 0, maxTile);
@@ -1157,18 +1195,27 @@ namespace BetterAdofai.Modules.Replay
                 // 4) MoveTrack으로 actualFloor가 이동한 경우 공 위치와 각도를 이동된 타일에 재동기화합니다.
                 SyncPlanetToMovedFloor(ctrl, actualFloor);
 
-                // 5) MoveCamera 고정 카메라(followMode=false)는 존중하고 추적 모드일 때만 즉시 스냅합니다.
+                // 5) 모든 타일의 속도(토끼/거북이)·회전·포털 아이콘 가시성과 알파를 현재 floor.opacity 기준으로 즉시 복구합니다.
+                //    (scrFloor.LateUpdate는 paused 상태에서 SetIconColor를 건너뛰고 opacityLastFrame만 덮어쓰는 문제가 있습니다.)
+                RefreshAllFloorIcons(lm);
+
+                // 6) MoveCamera 고정 카메라(followMode=false)는 존중하고 추적 모드일 때만 즉시 스냅합니다.
                 SyncCameraAfterScrub(ctrl, actualFloor);
 
-                // 6) ADOFAI 원본 항등식(calibration_i·addoffset·separateCountdownTime 포함)으로
-                //    PlayScheduled 기반 0ms 오디오·dspTimeSong 동기화를 수행합니다.
+                // 7) ADOFAI 원본 항등식(calibration_i·addoffset·separateCountdownTime 포함)으로
+                //    PlayScheduled 기반 0ms 오디오·dspTimeSong 동기화 및 히트사운드 정리를 수행합니다.
                 float targetPitch = scrubPitch * _playbackSpeed;
                 conductor.hasSongStarted = true;
                 conductor.songposition_minusi = actualTime;
                 _manualPausedSongPos = ClampSongPos(actualTime, TotalDuration);
+                ClearScheduledHitSounds(conductor);
                 SyncConductorAndAudioToSongPos(conductor, actualTime, targetPitch, startPaused: wasPaused);
+                if (!wasPaused)
+                {
+                    RescheduleHitSoundsFromTile(conductor, actualSeq);
+                }
 
-                // 7) 배경 비디오 동기화
+                // 8) 배경 비디오 동기화
                 SyncVideoAfterScrub(actualTime, countdownOffset, targetPitch, wasPaused);
 
                 RebuildMistakesUpToSeq(ctrl, actualSeq);
@@ -1186,6 +1233,7 @@ namespace BetterAdofai.Modules.Replay
                 Time.timeScale = 0f;
                 ctrl.paused = true;
                 ctrl.audioPaused = true;
+                ClearScheduledHitSounds(conductor);
             }
             else
             {
@@ -1461,11 +1509,14 @@ namespace BetterAdofai.Modules.Replay
             IsPlaying = false;
             IsInjectingInput = false;
             IsTriggeringRecordedFail = false;
+            IsScrubbing = false;
             _awaitingGameplayStart = false;
             _hasReachedEnd = false;
             _isLoadingYouTubeStream = false;
             _notifiedYtMissing = false;
             _notifiedYtTimeout = false;
+            _capturedBasePitch = false;
+            _capturedFloorSnapshots = false;
             _isPaused = false;
             _hideHudForCapture = false;
             _playbackSpeed = 1f;
@@ -1483,9 +1534,13 @@ namespace BetterAdofai.Modules.Replay
                 scrController.instance.audioPaused = false;
             }
             FloorSnapshots.Clear();
-            if (scrConductor.instance != null && scrConductor.instance.song != null)
+            if (scrConductor.instance != null)
             {
-                try { scrConductor.instance.song.Stop(); } catch { }
+                ClearScheduledHitSounds(scrConductor.instance);
+                if (scrConductor.instance.song != null)
+                {
+                    try { scrConductor.instance.song.Stop(); } catch { }
+                }
             }
 
             DisplayModule.ReplayMetricsOverride = null;
@@ -1626,9 +1681,11 @@ namespace BetterAdofai.Modules.Replay
             _isLoadingYouTubeStream = false;
             _notifiedYtMissing = false;
             _notifiedYtTimeout = false;
+            _capturedBasePitch = false;
+            _capturedFloorSnapshots = false;
+            FloorSnapshots.Clear();
             IsPlaying = true;
 
-            CaptureInitialFloorSnapshot(lm);
             EnforceRecordedDifficulty();
             try
             {
@@ -1953,8 +2010,14 @@ namespace BetterAdofai.Modules.Replay
                         }
 
                         // 타일 위치·회전·스케일·스타일 및 투명도(렌더러 알파)를 레벨 시작 원위치로 복구합니다.
+                        // SetOpacity는 dontChangeMySprite=true를 세팅하므로 아이콘 애니메이션이 막히지 않게 false로 되돌립니다.
                         floor.ResetToLevelStart();
-                        floor.SetOpacity(floor.opacityVal);
+                        floor.opacity = floor.opacityVal;
+                        floor.dontChangeMySprite = false;
+                        if (FloorOpacityLastFrameField != null)
+                        {
+                            FloorOpacityLastFrameField.SetValue(floor, float.MinValue);
+                        }
 
                         if (floor.bottomGlow != null)
                         {
@@ -2014,6 +2077,130 @@ namespace BetterAdofai.Modules.Replay
             catch (Exception ex)
             {
                 Main.ModEntry?.Logger.Warning($"[Replay] 장식/이펙트 초기화 중 오류: {ex.Message}");
+            }
+        }
+
+        private static void EnsureBaseStateCaptured(scrConductor conductor, scrLevelMaker lm)
+        {
+            if (!_capturedBasePitch)
+            {
+                _basePitch = conductor != null && conductor.song != null && conductor.song.pitch > 0.01f
+                    ? conductor.song.pitch
+                    : (GCS.currentSpeedTrial > 0f ? GCS.currentSpeedTrial : 1f);
+                _capturedBasePitch = true;
+            }
+
+            var cam = scrCamera.instance;
+            if (cam != null && !_savedOrigCamMult)
+            {
+                _origCameraUserMultiplier = cam.userSizeMultiplier > 0.01f ? cam.userSizeMultiplier : 1f;
+                _savedOrigCamMult = true;
+            }
+
+            if (!_capturedFloorSnapshots && lm != null && lm.listFloors != null && lm.listFloors.Count > 0)
+            {
+                CaptureInitialFloorSnapshot(lm);
+                _capturedFloorSnapshots = true;
+            }
+        }
+
+        private static void ClearScheduledHitSounds(scrConductor conductor)
+        {
+            try
+            {
+                if (AudioManager.Instance != null)
+                {
+                    AudioManager.Instance.StopAllSounds();
+                }
+            }
+            catch
+            {
+                // Ignore AudioManager cleanup error.
+            }
+
+            if (conductor == null)
+            {
+                return;
+            }
+
+            try
+            {
+                if (conductor.extraTicksCountdown != null)
+                {
+                    conductor.extraTicksCountdown.Clear();
+                }
+
+                (HitSoundsDataField?.GetValue(conductor) as System.Collections.IList)?.Clear();
+                (HoldSoundsDataField?.GetValue(conductor) as System.Collections.IList)?.Clear();
+                NextHitSoundField?.SetValue(conductor, 0);
+                NextHoldSoundField?.SetValue(conductor, 0);
+                NextExtraTickField?.SetValue(conductor, 0);
+            }
+            catch
+            {
+                // Ignore hitsound list reset error.
+            }
+        }
+
+        private static void RescheduleHitSoundsFromTile(scrConductor conductor, int currentSeqId)
+        {
+            if (conductor == null || _isPaused)
+            {
+                return;
+            }
+
+            int prevCheckpoint = GCS.checkpointNum;
+            try
+            {
+                // PlayHitTimes는 GCS.checkpointNum+1부터 스케줄링하므로 현재 탐색 타일 기준으로 맞춥니다.
+                GCS.checkpointNum = Math.Max(0, currentSeqId);
+                conductor.PlayHitTimes();
+            }
+            catch
+            {
+                // Ignore hitsound scheduling error.
+            }
+            finally
+            {
+                GCS.checkpointNum = prevCheckpoint;
+            }
+        }
+
+        private static void RefreshAllFloorIcons(scrLevelMaker lm)
+        {
+            if (lm == null || lm.listFloors == null)
+            {
+                return;
+            }
+
+            for (int i = 0; i < lm.listFloors.Count; i++)
+            {
+                var floor = lm.listFloors[i];
+                if (floor == null)
+                {
+                    continue;
+                }
+
+                try
+                {
+                    floor.dontChangeMySprite = false;
+                    floor.UpdateIconSprite(false);
+                    floor.SetIconColor(new Color(1f, 1f, 1f, floor.opacity));
+
+                    if (floor.floorRenderer != null && floor.floorRenderer.material != null)
+                    {
+                        floor.floorRenderer.material.SetFloat(scrFloor.ShaderProperty_Alpha, floor.opacity);
+                    }
+
+                    if (FloorOpacityLastFrameField != null)
+                    {
+                        FloorOpacityLastFrameField.SetValue(floor, float.MinValue);
+                    }
+                }
+                catch
+                {
+                    // Ignore edge floor icon update error.
+                }
             }
         }
 
