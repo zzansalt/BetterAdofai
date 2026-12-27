@@ -2572,6 +2572,47 @@ namespace BetterAdofai.Modules.Replay
             return _currentReplay != null ? Math.Max(1, _currentReplay.Header.TotalTiles) : 1;
         }
 
+        public static int GetRecordedKpsAt(double songPos)
+        {
+            if (_currentReplay == null || _currentReplay.Body == null)
+            {
+                return 0;
+            }
+
+            var frames = _currentReplay.Body.Frames;
+            if (frames != null && frames.Count > 0)
+            {
+                int idx = FindClosestFrameIndex(frames, songPos);
+                if (idx >= 0 && idx < frames.Count && Math.Abs(frames[idx].SongPos - songPos) <= 0.25d)
+                {
+                    return Math.Max(0, frames[idx].Kps);
+                }
+            }
+
+            var events = _currentReplay.Body.Events;
+            if (events == null || events.Count == 0)
+            {
+                return 0;
+            }
+
+            double window = _basePitch > 0.05f ? _basePitch : 1d;
+            double minPos = songPos - window;
+            int count = 0;
+            for (int i = 0; i < events.Count; i++)
+            {
+                ReplayEvent ev = events[i];
+                if (ev.SongPos > songPos)
+                {
+                    break;
+                }
+                if (ev.SongPos >= minPos && (ev.EventType == ReplayEventType.Hit || ev.EventType == ReplayEventType.Overload))
+                {
+                    count++;
+                }
+            }
+            return count;
+        }
+
         private static double ClampSongPos(double raw, double maxDur)
         {
             if (double.IsNaN(raw) || double.IsInfinity(raw) || raw < 0d)

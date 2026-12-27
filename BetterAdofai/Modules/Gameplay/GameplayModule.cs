@@ -1,6 +1,9 @@
 using BetterAdofai.Core;
 using HarmonyLib;
+using TMPro;
 using UnityEngine;
+using UnityEngine.EventSystems;
+using UnityEngine.UI;
 using UnityModManagerNet;
 
 namespace BetterAdofai.Modules.Gameplay
@@ -109,7 +112,7 @@ namespace BetterAdofai.Modules.Gameplay
                 return;
             }
 
-            if (!Settings.QuickRestart || Settings.QuickRestartKey == KeyCode.None)
+            if (!Settings.QuickRestart || Settings.QuickRestartKey == KeyCode.None || IsTypingInUiInput())
             {
                 return;
             }
@@ -183,7 +186,7 @@ namespace BetterAdofai.Modules.Gameplay
                 return false;
             }
 
-            if (ctrl.currentState == States.Won || ctrl.isCutscene || ctrl.exitingToMainMenu)
+            if (ctrl.state == States.Won || ctrl.isCutscene || ctrl.exitingToMainMenu)
             {
                 return false;
             }
@@ -249,7 +252,7 @@ namespace BetterAdofai.Modules.Gameplay
                 return false;
             }
 
-            if (ctrl.currentState == States.Won || ctrl.isCutscene || ctrl.exitingToMainMenu)
+            if (ctrl.state == States.Won || ctrl.isCutscene || ctrl.exitingToMainMenu)
             {
                 return false;
             }
@@ -312,6 +315,18 @@ namespace BetterAdofai.Modules.Gameplay
                 _capturingQuickRestartKey = false;
                 e.Use();
             }
+        }
+
+        private static bool IsTypingInUiInput()
+        {
+            var es = EventSystem.current;
+            if (es == null || es.currentSelectedGameObject == null)
+            {
+                return false;
+            }
+
+            GameObject selected = es.currentSelectedGameObject;
+            return selected.GetComponent<TMP_InputField>() != null || selected.GetComponent<InputField>() != null;
         }
 
         private static string FormatKeyName(KeyCode key)

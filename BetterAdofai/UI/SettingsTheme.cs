@@ -52,7 +52,7 @@ namespace BetterAdofai.UI
             string normalizedFont = FontManager.NormalizeFontId(fontId);
             int clampedSize = Mathf.Clamp(fontSize, 11, 22);
             string key = normalizedAccent + "|" + normalizedFont + "|" + clampedSize;
-            if (Section != null && _cacheKey == key)
+            if (Section != null && Section.normal.background != null && _cacheKey == key)
             {
                 return;
             }

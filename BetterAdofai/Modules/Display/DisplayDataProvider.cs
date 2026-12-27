@@ -171,6 +171,15 @@ namespace BetterAdofai.Modules.Display
 
         private void UpdateSongTiming(scrConductor conductor, scrController ctrl)
         {
+            if (Replay.ReplayPlayer.IsPlaying)
+            {
+                SongLength = Replay.ReplayPlayer.TotalDuration;
+                SongBpm = conductor.bpm;
+                SongTime = Replay.ReplayPlayer.CurrentSongPos;
+                RemainingTime = SongLength > 0d ? Math.Max(0d, SongLength - SongTime) : 0d;
+                return;
+            }
+
             double length = conductor.song != null && conductor.song.clip != null
                 ? conductor.song.clip.length
                 : 0d;
@@ -181,9 +190,9 @@ namespace BetterAdofai.Modules.Display
             bool isFrozen = ctrl != null && (
                 ctrl.paused ||
                 ctrl.audioPaused ||
-                ctrl.currentState == States.Fail ||
-                ctrl.currentState == States.Fail2 ||
-                ctrl.currentState == States.Won);
+                ctrl.state == States.Fail ||
+                ctrl.state == States.Fail2 ||
+                ctrl.state == States.Won);
 
             if (!isFrozen)
             {
@@ -193,9 +202,9 @@ namespace BetterAdofai.Modules.Display
                     nextTime = conductor.song.time;
                 }
                 else if (ctrl != null && (
-                    ctrl.currentState == States.Start ||
-                    ctrl.currentState == States.Countdown ||
-                    ctrl.currentState == States.Checkpoint))
+                    ctrl.state == States.Start ||
+                    ctrl.state == States.Countdown ||
+                    ctrl.state == States.Checkpoint))
                 {
                     if (ctrl.currentSeqID <= 0)
                     {
@@ -271,6 +280,19 @@ namespace BetterAdofai.Modules.Display
 
         private void UpdateKps(float dt)
         {
+            if (Replay.ReplayPlayer.IsPlaying)
+            {
+                _keyPressTimes.Clear();
+                Kps = Replay.ReplayPlayer.GetRecordedKpsAt(Replay.ReplayPlayer.CurrentSongPos);
+                double replayAlpha = dt > 0f && dt < 1f ? Math.Min(1d, dt * 10d) : 0.15d;
+                KpsSmoothed += (Kps - KpsSmoothed) * replayAlpha;
+                if (Kps == 0 && KpsSmoothed < 0.005d)
+                {
+                    KpsSmoothed = 0d;
+                }
+                return;
+            }
+
             float now = Time.unscaledTime;
 
             if (Input.anyKeyDown)
