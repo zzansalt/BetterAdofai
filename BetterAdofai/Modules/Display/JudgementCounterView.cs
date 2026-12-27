@@ -178,19 +178,20 @@ namespace BetterAdofai.Modules.Display
             _rootObject.SetActive(settings.Enabled);
         }
 
-        public void Update(JudgementCounterSettings settings, bool isInGame)
+        public void Update(JudgementCounterSettings settings, bool isInGame, bool? enabledOverride = null)
         {
             if (_rootObject == null || settings == null)
             {
                 return;
             }
 
-            if (_rootObject.activeSelf != settings.Enabled)
+            bool effectiveEnabled = enabledOverride ?? settings.Enabled;
+            if (_rootObject.activeSelf != effectiveEnabled)
             {
-                _rootObject.SetActive(settings.Enabled);
+                _rootObject.SetActive(effectiveEnabled);
             }
 
-            if (!settings.Enabled)
+            if (!effectiveEnabled)
             {
                 return;
             }

@@ -81,6 +81,8 @@ namespace BetterAdofai.Modules.Display
         };
 
         public static bool IsEditingOverlay { get; internal set; }
+        public static bool? ReplayMetricsOverride { get; internal set; }
+        public static bool? ReplayJudgementOverride { get; internal set; }
         public override string DisplayName => Loc.T("display.name");
         public override string Description => Loc.T("display.desc");
         public override ModuleCategory Category => ModuleCategory.Visual;
@@ -140,7 +142,7 @@ namespace BetterAdofai.Modules.Display
                 return;
             }
 
-            bool showMetrics = Settings.MetricsEnabled || _editor.IsEditing;
+            bool showMetrics = _editor.IsEditing || (ReplayMetricsOverride ?? Settings.MetricsEnabled);
             for (int i = 0; i < _views.Count; i++)
             {
                 var view = _views[i];
@@ -163,7 +165,7 @@ namespace BetterAdofai.Modules.Display
                 }
             }
 
-            _judgementCounter.Update(Settings.JudgementCounter, _data.IsInGame);
+            _judgementCounter.Update(Settings.JudgementCounter, _data.IsInGame, ReplayJudgementOverride);
 
             if (_editor.IsEditing)
             {

@@ -173,6 +173,11 @@ namespace BetterAdofai.Modules.Gameplay
 
         internal static bool TryRestart(scrController ctrl)
         {
+            if (Replay.ReplayPlayer.IsPlaying || Replay.ReplayHubUI.IsOpen)
+            {
+                return false;
+            }
+
             if (ctrl == null || !ctrl.gameworld || ctrl.paused || ADOBase.isLevelSelect || ADOBase.isCLS)
             {
                 return false;
@@ -222,7 +227,7 @@ namespace BetterAdofai.Modules.Gameplay
 
         internal static bool ConsumePendingAutoStart()
         {
-            if (!_pendingAutoStart)
+            if (!_pendingAutoStart || Replay.ReplayPlayer.IsPlaying)
             {
                 return false;
             }
