@@ -146,6 +146,21 @@ namespace BetterAdofai.Modules.Replay
     }
 
     [ModulePatch(typeof(ReplayModule))]
+    [HarmonyPatch(typeof(scrPlayer), "Die")]
+    internal static class ReplayProtectDiePatch
+    {
+        private static bool Prefix()
+        {
+            if (ReplayPlayer.IsPlaying && !ReplayPlayer.IsTriggeringRecordedFail)
+            {
+                return false;
+            }
+
+            return true;
+        }
+    }
+
+    [ModulePatch(typeof(ReplayModule))]
     [HarmonyPatch(typeof(scrController), "FailAction")]
     internal static class ReplayProtectFailPatch
     {
@@ -351,8 +366,6 @@ namespace BetterAdofai.Modules.Replay
     /// </summary>
     internal static class ReplayPlayer
     {
-        private const float AutoReturnDelaySeconds = 2.0f;
-
         private static readonly ReplayGhostOverlay GhostOverlay = new ReplayGhostOverlay();
         private static readonly System.Reflection.FieldInfo PlayerReleasedField =
             AccessTools.Field(typeof(scrPlayer), "validInputWasReleasedThisFrame");
@@ -376,7 +389,6 @@ namespace BetterAdofai.Modules.Replay
         private static bool _awaitingGameplayStart;
         private static float _attachStartedAt;
         private static bool _hasReachedEnd;
-        private static float _autoReturnAt = -1f;
         private static float _basePitch = 1f;
         private static float _playbackSpeed = 1f;
         private static bool _isPaused;
@@ -410,8 +422,6 @@ namespace BetterAdofai.Modules.Replay
         public static ReplayGhostOverlay Ghost => GhostOverlay;
         public static bool IsFreeCameraActive =>
             _cameraPanOffset.sqrMagnitude > 0.0004f || Math.Abs(_cameraZoomScale - 1f) > 0.01f;
-        public static float AutoReturnRemainingSeconds =>
-            _autoReturnAt > 0f ? Math.Max(0f, _autoReturnAt - Time.unscaledTime) : -1f;
 
         public static bool ShouldBlockLiveInput()
         {
@@ -536,7 +546,6 @@ namespace BetterAdofai.Modules.Replay
             _playbackSpeed = 1f;
             _isPaused = false;
             _hasReachedEnd = false;
-            _autoReturnAt = -1f;
             _manualPausedSongPos = 0d;
 
             _pendingPrimary = primary;
@@ -657,7 +666,7 @@ namespace BetterAdofai.Modules.Replay
             // 레벨이 PlayerControl에 진입하면 초기 Seek / 영상 녹화 시작
             if (_awaitingGameplayStart)
             {
-                if (ctrl.currentState == States.PlayerControl)
+                if (ctrl.state == States.PlayerControl)
                 {
                     _awaitingGameplayStart = false;
                     _basePitch = conductor.song != null && conductor.song.pitch > 0.01f
@@ -697,34 +706,21 @@ namespace BetterAdofai.Modules.Replay
                 HandleFreeCameraInput();
             }
 
-            // 종료/실패 상태 감지 및 로비 자동 복귀
-            if (!_hasReachedEnd && (ctrl.currentState == States.Fail || ctrl.currentState == States.Fail2 || ctrl.currentState == States.Won))
+            // 종료/실패 시 자동으로 나가지 않고 현재 위치에서 재생만 일시정지합니다.
+            if (!_hasReachedEnd && (ctrl.state == States.Fail || ctrl.state == States.Fail2 || ctrl.state == States.Won))
             {
                 _hasReachedEnd = true;
                 if (ReplayVideoExporter.IsExporting)
                 {
                     ReplayVideoExporter.NotifyReplayEnded();
                 }
-                else if (!_isPaused)
+                else
                 {
-                    _autoReturnAt = Time.unscaledTime + AutoReturnDelaySeconds;
+                    SetPaused(true);
                 }
             }
 
-            if (_autoReturnAt > 0f && !ReplayVideoExporter.IsExporting)
-            {
-                if (_isPaused)
-                {
-                    _autoReturnAt = -1f;
-                }
-                else if (Time.unscaledTime >= _autoReturnAt)
-                {
-                    ExitToHub();
-                    return;
-                }
-            }
-
-            if (!_isPaused && ctrl.currentState == States.PlayerControl)
+            if (!_isPaused && ctrl.state == States.PlayerControl)
             {
                 ApplyPlaybackSpeed(conductor);
                 PumpReplayEvents(ctrl, conductor);
@@ -768,7 +764,7 @@ namespace BetterAdofai.Modules.Replay
                 }
             }
 
-            return ctrl.currentState == States.Start;
+            return ctrl.state == States.Start;
         }
 
         public static void TogglePause()
@@ -788,7 +784,6 @@ namespace BetterAdofai.Modules.Replay
             _isPaused = paused;
             if (paused)
             {
-                _autoReturnAt = -1f;
                 _manualPausedSongPos = CurrentSongPos;
                 Time.timeScale = 0f;
                 if (conductor != null && conductor.song != null)
@@ -894,7 +889,6 @@ namespace BetterAdofai.Modules.Replay
                 return;
             }
 
-            _autoReturnAt = -1f;
             _awaitingGameplayStart = false;
             ResetFreeCamera();
 
@@ -1033,7 +1027,6 @@ namespace BetterAdofai.Modules.Replay
                 return;
             }
 
-            _autoReturnAt = -1f;
             SetPaused(false);
             SeekToTile(_currentReplay.Header.StartSeqId);
         }
@@ -1198,7 +1191,7 @@ namespace BetterAdofai.Modules.Replay
                     }
                 }
 
-                if (ctrl.currentState != States.PlayerControl)
+                if (ctrl.state != States.PlayerControl)
                 {
                     ctrl.ChangeState(States.PlayerControl);
                 }
@@ -1224,7 +1217,6 @@ namespace BetterAdofai.Modules.Replay
             IsTriggeringRecordedFail = false;
             _awaitingGameplayStart = false;
             _hasReachedEnd = false;
-            _autoReturnAt = -1f;
             _isPaused = false;
             _hideHudForCapture = false;
             _playbackSpeed = 1f;
@@ -1380,7 +1372,6 @@ namespace BetterAdofai.Modules.Replay
             _awaitingGameplayStart = true;
             _attachStartedAt = Time.unscaledTime;
             _hasReachedEnd = false;
-            _autoReturnAt = -1f;
             IsPlaying = true;
 
             ApplyDisplayOverrides();
@@ -1420,7 +1411,8 @@ namespace BetterAdofai.Modules.Replay
 
                 if (ev.EventType == ReplayEventType.Hit)
                 {
-                    if (ctrl.currentSeqID < ev.SeqId)
+                    // 녹화 시 SwitchChosen이 seqId 증가 직전에 이벤트를 기록하므로 seq=0일 때 currentSeqID==0에서 실행되어야 합니다.
+                    if (ctrl.currentSeqID <= ev.SeqId)
                     {
                         InjectHit(ctrl, ev);
                     }
@@ -1444,6 +1436,15 @@ namespace BetterAdofai.Modules.Replay
                     finally
                     {
                         IsTriggeringRecordedFail = false;
+                    }
+                    _hasReachedEnd = true;
+                    if (ReplayVideoExporter.IsExporting)
+                    {
+                        ReplayVideoExporter.NotifyReplayEnded();
+                    }
+                    else
+                    {
+                        SetPaused(true);
                     }
                     break;
                 }

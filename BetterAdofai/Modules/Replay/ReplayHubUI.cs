@@ -6,6 +6,7 @@ using System.IO;
 using BetterAdofai.Core;
 using BetterAdofai.UI;
 using UnityEngine;
+using UnityEngine.UI;
 
 namespace BetterAdofai.Modules.Replay
 {
@@ -99,9 +100,10 @@ namespace BetterAdofai.Modules.Replay
 
         public static void Open()
         {
-            ReplayOverlayHost.EnsureInstance();
+            var host = ReplayOverlayHost.EnsureInstance();
             CurrentOrigin = ReplayOriginContext.CaptureCurrent();
             IsOpen = true;
+            host.SetClickBlockerActive(true);
             _activeInstance?.RefreshList();
         }
 
@@ -113,6 +115,7 @@ namespace BetterAdofai.Modules.Replay
             }
 
             IsOpen = false;
+            ReplayOverlayHost.SetBlockerIfExists(false);
             ReplayLobbyTile.OnHubClosed();
         }
 
@@ -950,6 +953,7 @@ namespace BetterAdofai.Modules.Replay
         private readonly SettingsTheme _theme = new SettingsTheme();
         private readonly ReplayHubUI _hub = new ReplayHubUI();
         private readonly ReplayPlaybackHUD _hud = new ReplayPlaybackHUD();
+        private GameObject _uguiClickBlocker;
 
         public static ReplayOverlayHost EnsureInstance()
         {
@@ -961,6 +965,7 @@ namespace BetterAdofai.Modules.Replay
             var go = new GameObject("BetterAdofai_ReplayOverlayHost");
             DontDestroyOnLoad(go);
             _instance = go.AddComponent<ReplayOverlayHost>();
+            _instance.CreateUguiClickBlocker();
             return _instance;
         }
 
@@ -971,6 +976,54 @@ namespace BetterAdofai.Modules.Replay
                 Destroy(_instance.gameObject);
                 _instance = null;
             }
+        }
+
+        private void CreateUguiClickBlocker()
+        {
+            // IMGUI Event.Use()만으로는 뒤쪽 UGUI(EventSystem / 에디터 UI / 일시정지 메뉴) 클릭을 막지 못하므로
+            // 최상위 투명 UGUI Canvas를 띄워 허브가 열려 있는 동안 모든 뒤쪽 클릭을 완전히 차단합니다.
+            _uguiClickBlocker = new GameObject("BetterAdofai_ReplayClickBlocker");
+            _uguiClickBlocker.transform.SetParent(transform, false);
+
+            var canvas = _uguiClickBlocker.AddComponent<Canvas>();
+            canvas.renderMode = RenderMode.ScreenSpaceOverlay;
+            canvas.sortingOrder = 31500;
+            _uguiClickBlocker.AddComponent<GraphicRaycaster>();
+
+            var panel = new GameObject("BlockerImage", typeof(RectTransform), typeof(Image));
+            panel.transform.SetParent(_uguiClickBlocker.transform, false);
+            var rect = panel.GetComponent<RectTransform>();
+            rect.anchorMin = Vector2.zero;
+            rect.anchorMax = Vector2.one;
+            rect.offsetMin = Vector2.zero;
+            rect.offsetMax = Vector2.zero;
+
+            var img = panel.GetComponent<Image>();
+            img.color = new Color(0f, 0f, 0f, 0f);
+            img.raycastTarget = true;
+
+            _uguiClickBlocker.SetActive(false);
+        }
+
+        public void SetClickBlockerActive(bool active)
+        {
+            if (_uguiClickBlocker != null && _uguiClickBlocker.activeSelf != active)
+            {
+                _uguiClickBlocker.SetActive(active);
+            }
+        }
+
+        public static void SetBlockerIfExists(bool active)
+        {
+            if (_instance != null)
+            {
+                _instance.SetClickBlockerActive(active);
+            }
+        }
+
+        private void Update()
+        {
+            SetClickBlockerActive(ReplayModule.IsModuleActive && ReplayHubUI.IsOpen);
         }
 
         private void OnGUI()

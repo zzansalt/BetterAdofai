@@ -223,7 +223,7 @@
     "replay.hud.pause": "일시정지",
     "replay.hud.speed": "속도",
     "replay.hud.reset_cam": "카메라 리셋 (C)",
-    "replay.hud.auto_return": "리플레이 종료 · {0}초 후 로비로 이동",
+    "replay.hud.ended": "재생 완료",
     "replay.hud.hide": "HUD 숨김 (H)",
     "replay.hud.restart": "처음부터",
     "replay.hud.exit": "나가기",

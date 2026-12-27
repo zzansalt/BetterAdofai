@@ -223,7 +223,7 @@
     "replay.hud.pause": "Pause",
     "replay.hud.speed": "Speed",
     "replay.hud.reset_cam": "Reset Camera (C)",
-    "replay.hud.auto_return": "Replay finished · Returning to lobby in {0}s",
+    "replay.hud.ended": "Finished",
     "replay.hud.hide": "Hide HUD (H)",
     "replay.hud.restart": "Restart",
     "replay.hud.exit": "Exit",

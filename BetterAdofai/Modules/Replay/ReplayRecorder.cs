@@ -367,7 +367,7 @@ namespace BetterAdofai.Modules.Replay
             if (inEditorEditMode && _isRecording && _activeRun != null)
             {
                 _isRecording = false;
-                ReplayResult inferred = ctrl != null && ctrl.currentState == States.Won
+                ReplayResult inferred = ctrl != null && ctrl.state == States.Won
                     ? ReplayResult.Cleared
                     : ReplayResult.Failed;
                 FinalizeHeaderStats(_activeRun, ctrl, inferred);
@@ -382,7 +382,7 @@ namespace BetterAdofai.Modules.Replay
                 (UnityModManager.UI.Instance == null || !UnityModManager.UI.Instance.Opened) &&
                 !IsTypingInUiInput() &&
                 (_lastCompletedRun != null ||
-                 (ctrl != null && (ctrl.currentState == States.Fail || ctrl.currentState == States.Fail2 || ctrl.currentState == States.Won)));
+                 (ctrl != null && (ctrl.state == States.Fail || ctrl.state == States.Fail2 || ctrl.state == States.Won)));
 
             if (canTriggerManualSave && Input.GetKeyDown(settings.ManualSaveKey))
             {
@@ -404,7 +404,7 @@ namespace BetterAdofai.Modules.Replay
                 CapturePressedKey();
             }
 
-            if (ctrl.currentState != States.PlayerControl || ctrl.paused)
+            if (ctrl.state != States.PlayerControl || ctrl.paused)
             {
                 return;
             }
@@ -430,7 +430,7 @@ namespace BetterAdofai.Modules.Replay
 
             if (_lastCompletedRun == null && ctrl != null)
             {
-                ReplayResult inferred = ctrl.currentState == States.Won ? ReplayResult.Cleared : ReplayResult.Failed;
+                ReplayResult inferred = ctrl.state == States.Won ? ReplayResult.Cleared : ReplayResult.Failed;
                 FinalizeHeaderStats(target, ctrl, inferred);
                 _lastCompletedRun = target;
             }

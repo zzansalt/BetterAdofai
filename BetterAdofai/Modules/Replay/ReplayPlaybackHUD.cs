@@ -82,9 +82,8 @@ namespace BetterAdofai.Modules.Replay
 
             int curTile = ReplayPlayer.GetLiveCurrentTile();
             int totalTiles = ReplayPlayer.GetLiveTotalTiles();
-            float autoReturn = ReplayPlayer.AutoReturnRemainingSeconds;
-            string centerInfo = autoReturn >= 0f
-                ? Loc.F("replay.hud.auto_return", Mathf.CeilToInt(autoReturn))
+            string centerInfo = ReplayPlayer.HasReachedEnd
+                ? $"{Loc.T("replay.hud.ended")}  ·  {FormatTime(ReplayPlayer.CurrentSongPos)} / {FormatTime(ReplayPlayer.TotalDuration)}  ·  {curTile}/{totalTiles}"
                 : $"{FormatTime(ReplayPlayer.CurrentSongPos)} / {FormatTime(ReplayPlayer.TotalDuration)}  ·  {curTile}/{totalTiles}";
             GUILayout.Label(centerInfo, theme.RowDesc);
 
