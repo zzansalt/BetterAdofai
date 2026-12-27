@@ -1023,6 +1023,16 @@ namespace BetterAdofai.Modules.Replay
 
         public static void TogglePause()
         {
+            if (_isPaused && _hasReachedEnd)
+            {
+                var ctrl = scrController.instance;
+                if (ctrl == null || ctrl.state != States.PlayerControl || GetLiveCurrentTile() >= GetReplayEndTile())
+                {
+                    RestartReplay();
+                    return;
+                }
+            }
+
             SetPaused(!_isPaused);
         }
 
@@ -1192,17 +1202,25 @@ namespace BetterAdofai.Modules.Replay
                 }
 
                 ReviveIfNeeded(ctrl);
-                ResetSceneVisualsForScrub(ctrl, lm, clamped);
+                // 0번 타일은 카운트다운 오프셋 때문에 Scrub 내부의 ScrubToTime이 1번 타일까지 초과 진행될 수 있어 PrepVfx를 뒤에서 직접 실행합니다.
+                ResetSceneVisualsForScrub(ctrl, lm, clamped, prepVfx: clamped != 0);
 
                 // 2) forceDontStartMusicFourTilesBefore=true로 4박자 되감기 오프셋 없이 행성·VFX(0..actualTime)를 스냅합니다.
-                //    IsScrubbing=true로 ctrl.Scrub 내부의 오차 있는 PlayHitTimes() 호출을 차단합니다.
+                //    IsScrubbing=true로 ctrl.Scrub 내부의 오차 있는 PlayHitTimes() 호출을 차단하고,
+                //    0번 타일에서는 음수 windbackTime이 들어가지 않도록 separateCountdownTime을 일시 해제합니다.
+                bool prevSeparateCountdown = conductor.separateCountdownTime;
                 IsScrubbing = true;
                 try
                 {
+                    if (clamped == 0)
+                    {
+                        conductor.separateCountdownTime = false;
+                    }
                     ctrl.Scrub(clamped, true);
                 }
                 finally
                 {
+                    conductor.separateCountdownTime = prevSeparateCountdown;
                     IsScrubbing = false;
                 }
                 _hasReachedEnd = false;
@@ -1211,30 +1229,53 @@ namespace BetterAdofai.Modules.Replay
                 scrFloor actualFloor = lm.listFloors[actualSeq];
 
                 double countdownOffset = GetCountdownOffset(conductor);
-                double actualTime = actualFloor != null
-                    ? Math.Max(actualFloor.entryTimeAfterExtraBeats, countdownOffset)
-                    : 0d;
+                double actualTime;
+                if (actualSeq == 0)
+                {
+                    // 0번 타일은 entryTime=0이고 angleLength에 (adjustedCountdownTicks-1)*PI가 포함되어 있으므로
+                    // FirstFloorAngleSetup + lastHit=0 기준으로 카운트다운 직후 1박자 앞(t0Ready)에 정확히 정렬합니다.
+                    actualTime = ComputeTileZeroStartTime(conductor, lm);
+                    ApplyTileZeroPlanetState(ctrl, actualFloor);
+
+                    var game = scnGame.instance;
+                    if (game != null)
+                    {
+                        game.PrepVfx(0, false);
+                        if (scrVfxPlus.instance != null)
+                        {
+                            scrVfxPlus.instance.ScrubToTime((float)actualTime);
+                        }
+                    }
+                }
+                else
+                {
+                    actualTime = actualFloor != null
+                        ? Math.Max(actualFloor.entryTimeAfterExtraBeats, countdownOffset)
+                        : 0d;
+                }
 
                 // 3) PlayerControl 안에서 Scrub하면 PlayerControl_Enter가 재호출되지 않으므로
                 //    ScrubToTime이 pausedTweens에 담아둔 진행 중 이펙트 트윈을 직접 재개합니다.
                 ResumeVfxPausedTweens();
 
-                // 4) MoveTrack으로 actualFloor가 이동한 경우 공 위치와 각도를 이동된 타일에 재동기화합니다.
-                SyncPlanetToMovedFloor(ctrl, actualFloor);
-
-                // 5) 모든 타일의 속도(토끼/거북이)·회전·포털 아이콘 가시성과 알파를 현재 floor.opacity 기준으로 즉시 복구합니다.
-                //    (scrFloor.LateUpdate는 paused 상태에서 SetIconColor를 건너뛰고 opacityLastFrame만 덮어쓰는 문제가 있습니다.)
-                RefreshAllFloorIcons(lm);
-
-                // 6) MoveCamera 고정 카메라(followMode=false)는 존중하고 추적 모드일 때만 즉시 스냅합니다.
-                SyncCameraAfterScrub(ctrl, actualFloor);
-
-                // 7) ADOFAI 원본 항등식(calibration_i·addoffset·separateCountdownTime 포함)으로
-                //    PlayScheduled 기반 0ms 오디오·dspTimeSong 동기화 및 히트사운드 정리를 수행합니다.
+                // 4) 행성 각도 계산(Update_RefreshAngles)이 최신 songposition_minusi를 쓰도록 먼저 반영합니다.
                 float targetPitch = scrubPitch * _playbackSpeed;
                 conductor.hasSongStarted = true;
                 conductor.songposition_minusi = actualTime;
                 _manualPausedSongPos = ClampSongPos(actualTime, TotalDuration);
+
+                // 5) MoveTrack으로 actualFloor가 이동한 경우 공 위치와 각도를 이동된 타일에 재동기화합니다.
+                SyncPlanetToMovedFloor(ctrl, actualFloor);
+
+                // 6) 모든 타일의 속도(토끼/거북이)·회전·포털 아이콘 가시성과 알파를 현재 floor.opacity 기준으로 즉시 복구합니다.
+                //    (scrFloor.LateUpdate는 paused 상태에서 SetIconColor를 건너뛰고 opacityLastFrame만 덮어쓰는 문제가 있습니다.)
+                RefreshAllFloorIcons(lm);
+
+                // 7) MoveCamera 고정 카메라(followMode=false)는 존중하고 추적 모드일 때만 즉시 스냅합니다.
+                SyncCameraAfterScrub(ctrl, actualFloor);
+
+                // 8) ADOFAI 원본 항등식(calibration_i·addoffset·separateCountdownTime 포함)으로
+                //    PlayScheduled 기반 0ms 오디오·dspTimeSong 동기화 및 히트사운드 정리를 수행합니다.
                 ClearScheduledHitSounds(conductor);
                 SyncConductorAndAudioToSongPos(conductor, actualTime, targetPitch, startPaused: wasPaused);
                 if (!wasPaused)
@@ -1242,7 +1283,7 @@ namespace BetterAdofai.Modules.Replay
                     RescheduleHitSoundsFromTile(conductor, actualSeq);
                 }
 
-                // 8) 배경 비디오 동기화
+                // 9) 배경 비디오 동기화
                 SyncVideoAfterScrub(actualTime, countdownOffset, targetPitch, wasPaused);
 
                 RebuildMistakesUpToSeq(ctrl, actualSeq);
@@ -1271,9 +1312,57 @@ namespace BetterAdofai.Modules.Replay
             }
         }
 
-        public static void StepFrame(int deltaFrames)
+        public static void StepTile(int deltaTiles, bool pausePlayback = true)
         {
-            if (!IsPlaying || _currentReplay == null || deltaFrames == 0)
+            if (!IsPlaying || _currentReplay == null || deltaTiles == 0)
+            {
+                return;
+            }
+
+            if (pausePlayback && !_isPaused)
+            {
+                SetPaused(true);
+            }
+
+            int curTile = GetLiveCurrentTile();
+            int maxTile = GetLiveTotalTiles();
+            int dir = deltaTiles > 0 ? 1 : -1;
+            int target = Mathf.Clamp(curTile + deltaTiles, 0, maxTile);
+
+            var lm = scrLevelMaker.instance;
+            if (lm != null && lm.listFloors != null)
+            {
+                // midSpin 타일은 scrController.Scrub 내부에서 인접 타일로 보정되므로 이동 방향으로 건너뜁니다.
+                while (target > 0 && target < maxTile &&
+                       target < lm.listFloors.Count &&
+                       lm.listFloors[target] != null &&
+                       lm.listFloors[target].midSpin)
+                {
+                    target += dir;
+                }
+            }
+
+            if (target != curTile)
+            {
+                SeekToTile(target);
+            }
+        }
+
+        public static void SeekToStart()
+        {
+            if (!IsPlaying || _currentReplay == null)
+            {
+                return;
+            }
+
+            int startTile = GetReplayStartTile();
+            int target = (startTile > 0 && GetLiveCurrentTile() <= startTile) ? 0 : startTile;
+            SeekToTile(target);
+        }
+
+        public static void SeekToEnd()
+        {
+            if (!IsPlaying || _currentReplay == null)
             {
                 return;
             }
@@ -1283,62 +1372,112 @@ namespace BetterAdofai.Modules.Replay
                 SetPaused(true);
             }
 
-            var ctrl = scrController.instance;
-            var conductor = scrConductor.instance;
-            if (ctrl == null || conductor == null)
+            int maxTile = GetLiveTotalTiles();
+            int endTile = GetReplayEndTile();
+            int target = (endTile < maxTile && GetLiveCurrentTile() >= endTile) ? maxTile : endTile;
+            SeekToTile(target);
+            if (target >= endTile)
             {
-                return;
+                _hasReachedEnd = true;
+            }
+        }
+
+        private static int GetReplayStartTile()
+        {
+            if (_currentReplay == null || _currentReplay.Header == null)
+            {
+                return 0;
             }
 
-            var frames = _currentReplay.Body.Frames;
-            double nextSongPos;
-            int targetSeq = ctrl.currentSeqID;
+            return Mathf.Clamp(_currentReplay.Header.StartSeqId, 0, GetLiveTotalTiles());
+        }
 
-            if (frames != null && frames.Count > 0)
+        private static int GetReplayEndTile()
+        {
+            int maxTile = GetLiveTotalTiles();
+            if (_currentReplay == null || _currentReplay.Header == null)
             {
-                int curIdx = FindClosestFrameIndex(frames, _manualPausedSongPos);
-                int nextIdx = Mathf.Clamp(curIdx + deltaFrames, 0, frames.Count - 1);
-                ReplayFrame targetFrame = frames[nextIdx];
-                nextSongPos = targetFrame.SongPos;
-                targetSeq = targetFrame.SeqId;
-            }
-            else
-            {
-                nextSongPos = Math.Max(0d, _manualPausedSongPos + deltaFrames * (1d / 60d));
+                return maxTile;
             }
 
-            if (targetSeq != ctrl.currentSeqID)
+            if (_currentReplay.Header.Result == ReplayResult.Cleared)
             {
-                SeekToTile(targetSeq);
+                return maxTile;
             }
 
-            _manualPausedSongPos = ClampSongPos(nextSongPos, TotalDuration);
-            conductor.songposition_minusi = _manualPausedSongPos;
-
-            if (conductor.song != null && conductor.song.clip != null)
+            int recorded = _currentReplay.Header.EndSeqId;
+            var events = _currentReplay.Body != null ? _currentReplay.Body.Events : null;
+            if (events != null && events.Count > 0)
             {
-                float clampedAudio = Mathf.Clamp((float)_manualPausedSongPos, 0f, Math.Max(0f, conductor.song.clip.length - 0.01f));
-                conductor.song.time = clampedAudio;
+                recorded = Math.Max(recorded, events[events.Count - 1].SeqId);
             }
 
+            return recorded > 0 ? Mathf.Clamp(recorded, 0, maxTile) : maxTile;
+        }
+
+        private static double ComputeTileZeroStartTime(scrConductor conductor, scrLevelMaker lm)
+        {
+            if (conductor == null)
+            {
+                return 0d;
+            }
+
+            double t0Ready = Math.Max(0d, conductor.crotchetAtStart * (conductor.adjustedCountdownTicks - 1f));
+            if (lm != null && lm.listFloors != null && lm.listFloors.Count > 1 && lm.listFloors[1] != null)
+            {
+                double floor1Time = lm.listFloors[1].entryTime;
+                if (floor1Time > 0.01d && t0Ready >= floor1Time - 0.01d)
+                {
+                    t0Ready = Math.Max(0d, floor1Time - Math.Min(conductor.crotchetAtStart, floor1Time * 0.5d));
+                }
+            }
+
+            return t0Ready;
+        }
+
+        private static void ApplyTileZeroPlanetState(scrController ctrl, scrFloor floor0)
+        {
+            bool updatedAny = false;
             try
             {
-                if (ctrl.chosenPlanet != null)
+                var pm = scrPlayerManager.instance;
+                if (pm != null)
                 {
-                    ctrl.chosenPlanet.Update_RefreshAngles();
-                    if (ctrl.chosenPlanet.other != null)
+                    foreach (scrPlayer p in pm)
                     {
-                        ctrl.chosenPlanet.other.Update_RefreshAngles();
+                        if (p == null) continue;
+                        p.lastHit = 0d;
+                        var chosen = p.planetarySystem != null ? p.planetarySystem.chosenPlanet : null;
+                        if (chosen != null)
+                        {
+                            chosen.FirstFloorAngleSetup();
+                            if (floor0 != null)
+                            {
+                                chosen.currfloor = floor0;
+                            }
+                        }
+                        updatedAny = true;
                     }
                 }
             }
             catch
             {
-                // Ignore refresh error on edge tiles.
+                // Fall back to playerOne below.
             }
 
-            RealignEventCursor(ctrl.currentSeqID, _manualPausedSongPos);
-            GhostOverlay.Update(_manualPausedSongPos);
+            if (!updatedAny && ctrl != null && ctrl.playerOne != null)
+            {
+                ctrl.playerOne.lastHit = 0d;
+                var chosen = ctrl.chosenPlanet;
+                if (chosen != null)
+                {
+                    chosen.FirstFloorAngleSetup();
+                    if (floor0 != null)
+                    {
+                        chosen.currfloor = floor0;
+                    }
+                }
+            }
         }
 
         public static void RestartReplay()
@@ -1920,7 +2059,7 @@ namespace BetterAdofai.Modules.Replay
             vfx.pausedTweens.Clear();
         }
 
-        private static void ResetSceneVisualsForScrub(scrController ctrl, scrLevelMaker lm, int targetSeqId)
+        private static void ResetSceneVisualsForScrub(scrController ctrl, scrLevelMaker lm, int targetSeqId, bool prepVfx = true)
         {
             KillGameplayTweens();
 
@@ -2096,7 +2235,7 @@ namespace BetterAdofai.Modules.Replay
                 }
 
                 // 모든 타일이 startPos로 복귀한 뒤에 PrepVfx를 호출해야 startPos 오염 없이 이펙트 큐가 재구성됩니다.
-                if (game != null)
+                if (prepVfx && game != null)
                 {
                     game.PrepVfx(targetSeqId, false);
                 }
@@ -2524,49 +2663,37 @@ namespace BetterAdofai.Modules.Replay
             }
         }
 
-        private static void RealignEventCursor(int currentSeqId, double songPos)
-        {
-            var events = _currentReplay.Body.Events;
-            _nextEventIndex = 0;
-            if (events == null)
-            {
-                return;
-            }
-
-            while (_nextEventIndex < events.Count)
-            {
-                ReplayEvent ev = events[_nextEventIndex];
-                if (ev.SeqId > currentSeqId || (ev.SeqId == currentSeqId && ev.SongPos > songPos + 0.002d))
-                {
-                    break;
-                }
-                _nextEventIndex++;
-            }
-        }
-
         private static void HandleHotkeys()
         {
             if (Input.GetKeyDown(KeyCode.Space))
             {
                 TogglePause();
             }
+            else if (Input.GetKeyDown(KeyCode.Home))
+            {
+                SeekToStart();
+            }
+            else if (Input.GetKeyDown(KeyCode.End))
+            {
+                SeekToEnd();
+            }
             else if (Input.GetKeyDown(KeyCode.Comma))
             {
-                StepFrame(-1);
+                StepTile(-1);
             }
             else if (Input.GetKeyDown(KeyCode.Period))
             {
-                StepFrame(1);
+                StepTile(1);
             }
             else if (Input.GetKeyDown(KeyCode.LeftArrow))
             {
-                if (_isPaused) StepFrame(-1);
-                else SeekToTile(Math.Max(0, GetLiveCurrentTile() - 10));
+                if (_isPaused) StepTile(-1);
+                else StepTile(-10, pausePlayback: false);
             }
             else if (Input.GetKeyDown(KeyCode.RightArrow))
             {
-                if (_isPaused) StepFrame(1);
-                else SeekToTile(GetLiveCurrentTile() + 10);
+                if (_isPaused) StepTile(1);
+                else StepTile(10, pausePlayback: false);
             }
             else if (Input.GetKeyDown(KeyCode.C))
             {

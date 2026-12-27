@@ -7,7 +7,7 @@ using UnityEngine;
 namespace BetterAdofai.Modules.Replay
 {
     /// <summary>
-    /// 리플레이 재생 중 하단 컨트롤 바(좌: 배속 드롭다운 / 중: -1f·재생/일시정지·+1f / 우: 지표·판정·고스트 토글),
+    /// 리플레이 재생 중 하단 컨트롤 바(좌: 배속 드롭다운 / 중: << · < · 재생/일시정지 · > · >> / 우: 지표·판정·고스트 토글),
     /// 상단 고스트 델타·저장 토스트를 그립니다.
     /// </summary>
     internal sealed class ReplayPlaybackHUD
@@ -123,7 +123,7 @@ namespace BetterAdofai.Modules.Replay
 
             GUILayout.Space(4f);
 
-            // 3행: 좌측 배속 드롭다운 · 중앙(-1f / 재생·일시정지 / +1f) · 우측 오버레이 토글
+            // 3행: 좌측 배속 드롭다운 · 중앙(<< / < / 재생·일시정지 / > / >>) · 우측 오버레이 토글
             GUILayout.BeginHorizontal();
 
             string speedLabel = string.Format(
@@ -144,9 +144,14 @@ namespace BetterAdofai.Modules.Replay
 
             GUILayout.FlexibleSpace();
 
-            if (GUILayout.Button("◀ -1f", theme.Button, GUILayout.MinWidth(60f)))
+            if (GUILayout.Button("<<", theme.Button, GUILayout.MinWidth(42f)))
             {
-                ReplayPlayer.StepFrame(-1);
+                ReplayPlayer.SeekToStart();
+            }
+            GUILayout.Space(4f);
+            if (GUILayout.Button("<", theme.Button, GUILayout.MinWidth(40f)))
+            {
+                ReplayPlayer.StepTile(-1);
             }
             GUILayout.Space(4f);
             if (GUILayout.Button(ReplayPlayer.IsPaused ? Loc.T("replay.hud.play") : Loc.T("replay.hud.pause"), theme.ButtonOn, GUILayout.MinWidth(84f)))
@@ -154,9 +159,14 @@ namespace BetterAdofai.Modules.Replay
                 ReplayPlayer.TogglePause();
             }
             GUILayout.Space(4f);
-            if (GUILayout.Button("+1f ▶", theme.Button, GUILayout.MinWidth(60f)))
+            if (GUILayout.Button(">", theme.Button, GUILayout.MinWidth(40f)))
             {
-                ReplayPlayer.StepFrame(1);
+                ReplayPlayer.StepTile(1);
+            }
+            GUILayout.Space(4f);
+            if (GUILayout.Button(">>", theme.Button, GUILayout.MinWidth(42f)))
+            {
+                ReplayPlayer.SeekToEnd();
             }
 
             GUILayout.FlexibleSpace();
