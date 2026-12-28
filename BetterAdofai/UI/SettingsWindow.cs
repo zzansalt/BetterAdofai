@@ -14,6 +14,7 @@ namespace BetterAdofai.UI
         private const string RepoUrl = "https://github.com/zzansalt/BetterAdofai";
         private const string ReleasesUrl = "https://github.com/zzansalt/BetterAdofai/releases/latest";
         private const string Cafe24FontsUrl = "https://fonts.cafe24.com";
+        private const string MaplestoryFontUrl = "https://maplestory.nexon.com/Media/Font";
         private static readonly string[] TabKeys = { "tab.general", "tab.modules", "tab.info" };
         // ADOFAI 불과 얼음 세계관에서 따온 절제된 추천 강조 색 프리셋 (얼음 / 불꽃 / 민트 / 기본)
         private static readonly string[] AccentPresets = { "#58A6FF", "#F06449", "#4CC38A", "#7C8CFF" };
@@ -189,6 +190,17 @@ namespace BetterAdofai.UI
             }
             else
             {
+                float rowHeight = Mathf.Max(32f, Mathf.Clamp(general.FontSize, 11, 22) + 18f);
+                GUILayout.Space(4f);
+                GUILayout.BeginVertical(_theme.ListContainer);
+                for (int i = 0; i < FontManager.BundledFontIds.Length; i++)
+                {
+                    string bundledId = FontManager.BundledFontIds[i];
+                    bool selected = string.Equals(bundledId, currentFont, StringComparison.OrdinalIgnoreCase);
+                    DrawFontRow(general, bundledId, FontManager.GetDisplayName(bundledId), selected, rowHeight);
+                }
+                GUILayout.EndVertical();
+                GUILayout.Space(4f);
                 GUILayout.Label(Loc.T("font.not_loaded_hint"), _theme.RowDesc);
             }
             GUILayout.EndVertical();
@@ -289,11 +301,14 @@ namespace BetterAdofai.UI
                 _filteredFontIds.Clear();
                 _filteredFontLabels.Clear();
 
-                string defaultLabel = Loc.T("font.default");
-                if (MatchesSearch(defaultLabel) || MatchesSearch("Cafe24 Ssurround") || MatchesSearch("default"))
+                for (int i = 0; i < FontManager.BundledFontIds.Length; i++)
                 {
-                    _filteredFontIds.Add(FontManager.DefaultFontId);
-                    _filteredFontLabels.Add(defaultLabel);
+                    string bundledId = FontManager.BundledFontIds[i];
+                    if (FontManager.MatchesBundledSearch(bundledId, _fontSearch))
+                    {
+                        _filteredFontIds.Add(bundledId);
+                        _filteredFontLabels.Add(FontManager.GetDisplayName(bundledId));
+                    }
                 }
 
                 string[] fonts = FontManager.GetInstalledFontNames();
@@ -498,6 +513,10 @@ namespace BetterAdofai.UI
             if (GUILayout.Button(Loc.T("info.cafe24_fonts"), _theme.Button))
             {
                 Application.OpenURL(Cafe24FontsUrl);
+            }
+            if (GUILayout.Button(Loc.T("info.maplestory_font"), _theme.Button))
+            {
+                Application.OpenURL(MaplestoryFontUrl);
             }
             EndRow();
             GUILayout.EndVertical();

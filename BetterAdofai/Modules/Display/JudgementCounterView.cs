@@ -42,48 +42,62 @@ namespace BetterAdofai.Modules.Display
     }
 
     /// <summary>
-    /// 화면 하단 판정 표시 아래에 9개 판정별 횟수를 나란히 표시하는 UGUI 카운터.
-    /// 순서: 놓침, 느림!!, 느림!, 느림, 정확, 빠름, 빠름!, 빠름!!, 과부하
+    /// 화면 하단 판정 표시 아래에 최대 10개 판정별 횟수를 나란히 표시하는 UGUI 카운터.
+    /// 하단 판정 바와 동일한 방향(좌: 빠름 / 우: 느림):
+    /// 과부하, 빠름!!, 빠름!, 빠름, 정확, 절대 정확, 느림, 느림!, 느림!!, 놓침
     /// </summary>
     internal sealed class JudgementCounterView
     {
+        internal const int SlotCount = 10;
+        private const int PerfectSlotIndex = 4;
+        private const int XPerfectSlotIndex = 5;
+
         private readonly struct SlotSpec
         {
             public readonly string LabelKey;
             public readonly HitMargin ColorMargin;
+            public readonly bool UseXPerfectColor;
             public readonly Color FallbackColor;
 
-            public SlotSpec(string labelKey, HitMargin colorMargin, string fallbackHex)
+            public SlotSpec(string labelKey, HitMargin colorMargin, string fallbackHex, bool useXPerfectColor = false)
             {
                 LabelKey = labelKey;
                 ColorMargin = colorMargin;
+                UseXPerfectColor = useXPerfectColor;
                 FallbackColor = ColorUtility.TryParseHtmlString(fallbackHex, out Color c) ? c : Color.white;
             }
         }
 
         private static readonly SlotSpec[] Slots =
         {
-            new SlotSpec("display.judge.miss", HitMargin.FailMiss, "#FF4D4D"),
-            new SlotSpec("display.judge.too_late", HitMargin.TooLate, "#ED3E3E"),
-            new SlotSpec("display.judge.very_late", HitMargin.VeryLate, "#FF6F4E"),
-            new SlotSpec("display.judge.late", HitMargin.LatePerfect, "#D6FF4E"),
-            new SlotSpec("display.judge.perfect", HitMargin.XPerfect, "#62FF4E"),
-            new SlotSpec("display.judge.early", HitMargin.EarlyPerfect, "#D6FF4E"),
-            new SlotSpec("display.judge.very_early", HitMargin.VeryEarly, "#FF6F4E"),
+            new SlotSpec("display.judge.overload", HitMargin.FailOverload, "#FF2E63"),
             new SlotSpec("display.judge.too_early", HitMargin.TooEarly, "#ED3E3E"),
-            new SlotSpec("display.judge.overload", HitMargin.FailOverload, "#FF2E63")
+            new SlotSpec("display.judge.very_early", HitMargin.VeryEarly, "#FF6F4E"),
+            new SlotSpec("display.judge.early", HitMargin.EarlyPerfect, "#D6FF4E"),
+            new SlotSpec("display.judge.perfect", HitMargin.PerfectMinus, "#62FF4E"),
+            new SlotSpec("display.judge.xperfect", HitMargin.XPerfect, "#4EF2FF", useXPerfectColor: true),
+            new SlotSpec("display.judge.late", HitMargin.LatePerfect, "#D6FF4E"),
+            new SlotSpec("display.judge.very_late", HitMargin.VeryLate, "#FF6F4E"),
+            new SlotSpec("display.judge.too_late", HitMargin.TooLate, "#ED3E3E"),
+            new SlotSpec("display.judge.miss", HitMargin.FailMiss, "#FF4D4D")
         };
+
+        internal static string GetSlotLabelKey(int slotIndex)
+        {
+            return slotIndex >= 0 && slotIndex < Slots.Length ? Slots[slotIndex].LabelKey : string.Empty;
+        }
 
         private static int _fatalMissCount;
         private static int _fatalOverloadCount;
 
         private GameObject _rootObject;
         private Material _sharedEffectMaterial;
-        private readonly TextMeshProUGUI[] _labelTexts = new TextMeshProUGUI[9];
-        private readonly TextMeshProUGUI[] _countTexts = new TextMeshProUGUI[9];
-        private readonly int[] _lastCounts = new int[9];
-        private readonly float[] _slotWidths = new float[9];
-        private readonly float[] _slotPositions = new float[9];
+        private readonly TextMeshProUGUI[] _labelTexts = new TextMeshProUGUI[SlotCount];
+        private readonly TextMeshProUGUI[] _countTexts = new TextMeshProUGUI[SlotCount];
+        private readonly int[] _lastCounts = new int[SlotCount];
+        private readonly float[] _slotWidths = new float[SlotCount];
+        private readonly float[] _slotPositions = new float[SlotCount];
+        private readonly int[] _visibleIndices = new int[SlotCount];
         private string _lastLocaleCode;
 
         internal static void RecordFatalFail(bool overload)
@@ -135,6 +149,14 @@ namespace BetterAdofai.Modules.Display
 
             for (int i = 0; i < Slots.Length; i++)
             {
+                if (!settings.IsSlotVisible(i))
+                {
+                    _labelTexts[i] = null;
+                    _countTexts[i] = null;
+                    _lastCounts[i] = -1;
+                    continue;
+                }
+
                 Color slotColor = ResolveSlotColor(Slots[i]);
 
                 if (settings.ShowLabels)
@@ -229,46 +251,99 @@ namespace BetterAdofai.Modules.Display
         }
 
         /// <summary>
-        /// 각 슬롯의 실제 렌더링 폭을 기준으로 이웃 간 여백(Spacing)을 동일하게 맞추고,
-        /// 중앙(정확, 인덱스 4)이 하단 판정 바 정중앙에 고정되도록 동적 배치합니다.
+        /// 켜져 있는 슬롯만 실제 렌더링 폭 기준으로 이웃 간 여백(Spacing)을 동일하게 배치합니다.
+        /// '정확' 또는 '절대 정확' 중 하나만 켜진 경우 해당 슬롯을 중앙(x=0)에 고정하고,
+        /// 둘 다 켜졌거나 둘 다 꺼진 경우에는 표시된 전체 행의 중심을 x=0에 맞춥니다.
         /// </summary>
         private void RepositionSlots(JudgementCounterSettings settings)
         {
-            const int centerIdx = 4;
             int fontSize = Mathf.Clamp(settings.FontSize, 10, 64);
             float gap = Mathf.Clamp(settings.Spacing, 2f, 80f);
             float minSlotWidth = fontSize * 0.62f;
 
+            int visibleCount = 0;
+            int perfectVisPos = -1;
+            int xPerfectVisPos = -1;
+
             for (int i = 0; i < Slots.Length; i++)
             {
-                float countW = _countTexts[i] != null ? _countTexts[i].preferredWidth : 0f;
+                if (_countTexts[i] == null)
+                {
+                    continue;
+                }
+
+                float countW = _countTexts[i].preferredWidth;
                 float labelW = (settings.ShowLabels && _labelTexts[i] != null) ? _labelTexts[i].preferredWidth : 0f;
                 _slotWidths[i] = Mathf.Max(minSlotWidth, Mathf.Max(countW, labelW));
+
+                if (i == PerfectSlotIndex) perfectVisPos = visibleCount;
+                else if (i == XPerfectSlotIndex) xPerfectVisPos = visibleCount;
+
+                _visibleIndices[visibleCount++] = i;
             }
 
-            _slotPositions[centerIdx] = 0f;
-            for (int i = centerIdx - 1; i >= 0; i--)
+            if (visibleCount == 0)
             {
-                _slotPositions[i] = _slotPositions[i + 1] - (_slotWidths[i + 1] * 0.5f + gap + _slotWidths[i] * 0.5f);
+                return;
             }
 
-            for (int i = centerIdx + 1; i < Slots.Length; i++)
+            int anchorVisPos = -1;
+            if (perfectVisPos >= 0 && xPerfectVisPos < 0)
             {
-                _slotPositions[i] = _slotPositions[i - 1] + (_slotWidths[i - 1] * 0.5f + gap + _slotWidths[i] * 0.5f);
+                anchorVisPos = perfectVisPos;
+            }
+            else if (xPerfectVisPos >= 0 && perfectVisPos < 0)
+            {
+                anchorVisPos = xPerfectVisPos;
+            }
+
+            if (anchorVisPos >= 0)
+            {
+                int anchorSlot = _visibleIndices[anchorVisPos];
+                _slotPositions[anchorSlot] = 0f;
+
+                for (int v = anchorVisPos - 1; v >= 0; v--)
+                {
+                    int cur = _visibleIndices[v];
+                    int right = _visibleIndices[v + 1];
+                    _slotPositions[cur] = _slotPositions[right] - (_slotWidths[right] * 0.5f + gap + _slotWidths[cur] * 0.5f);
+                }
+
+                for (int v = anchorVisPos + 1; v < visibleCount; v++)
+                {
+                    int cur = _visibleIndices[v];
+                    int left = _visibleIndices[v - 1];
+                    _slotPositions[cur] = _slotPositions[left] + (_slotWidths[left] * 0.5f + gap + _slotWidths[cur] * 0.5f);
+                }
+            }
+            else
+            {
+                float totalWidth = 0f;
+                for (int v = 0; v < visibleCount; v++)
+                {
+                    totalWidth += _slotWidths[_visibleIndices[v]];
+                }
+                totalWidth += gap * (visibleCount - 1);
+
+                float cursor = -totalWidth * 0.5f;
+                for (int v = 0; v < visibleCount; v++)
+                {
+                    int cur = _visibleIndices[v];
+                    _slotPositions[cur] = cursor + _slotWidths[cur] * 0.5f;
+                    cursor += _slotWidths[cur] + gap;
+                }
             }
 
             float labelY = fontSize + 6f;
-            for (int i = 0; i < Slots.Length; i++)
+            for (int v = 0; v < visibleCount; v++)
             {
-                float x = _slotPositions[i];
-                if (_countTexts[i] != null)
-                {
-                    _countTexts[i].rectTransform.anchoredPosition = new Vector2(x, 0f);
-                }
+                int idx = _visibleIndices[v];
+                float x = _slotPositions[idx];
+                _countTexts[idx].rectTransform.anchoredPosition = new Vector2(x, 0f);
 
-                if (_labelTexts[i] != null)
+                if (_labelTexts[idx] != null)
                 {
-                    _labelTexts[i].rectTransform.anchoredPosition = new Vector2(x, labelY);
+                    _labelTexts[idx].rectTransform.anchoredPosition = new Vector2(x, labelY);
                 }
             }
         }
@@ -295,7 +370,7 @@ namespace BetterAdofai.Modules.Display
             }
         }
 
-        private readonly int[] _countsBuffer = new int[9];
+        private readonly int[] _countsBuffer = new int[SlotCount];
 
         private int[] ReadCounts(bool isInGame)
         {
@@ -321,17 +396,19 @@ namespace BetterAdofai.Modules.Display
 
                     try
                     {
-                        _countsBuffer[0] += tracker.GetHits(HitMargin.FailMiss);
-                        _countsBuffer[1] += tracker.GetHits(HitMargin.TooLate);
-                        _countsBuffer[2] += tracker.GetHits(HitMargin.VeryLate);
-                        _countsBuffer[3] += tracker.GetHits(HitMargin.LatePerfect);
+                        int xPerfect = tracker.GetHits(HitMargin.XPerfect);
+                        _countsBuffer[0] += tracker.GetHits(HitMargin.FailOverload);
+                        _countsBuffer[1] += tracker.GetHits(HitMargin.TooEarly);
+                        _countsBuffer[2] += tracker.GetHits(HitMargin.VeryEarly);
+                        _countsBuffer[3] += tracker.GetHits(HitMargin.EarlyPerfect);
                         _countsBuffer[4] += tracker.GetHits(HitMargin.PerfectMinus)
-                                         + tracker.GetHits(HitMargin.XPerfect)
+                                         + xPerfect
                                          + tracker.GetHits(HitMargin.PerfectPlus);
-                        _countsBuffer[5] += tracker.GetHits(HitMargin.EarlyPerfect);
-                        _countsBuffer[6] += tracker.GetHits(HitMargin.VeryEarly);
-                        _countsBuffer[7] += tracker.GetHits(HitMargin.TooEarly);
-                        _countsBuffer[8] += tracker.GetHits(HitMargin.FailOverload);
+                        _countsBuffer[5] += xPerfect;
+                        _countsBuffer[6] += tracker.GetHits(HitMargin.LatePerfect);
+                        _countsBuffer[7] += tracker.GetHits(HitMargin.VeryLate);
+                        _countsBuffer[8] += tracker.GetHits(HitMargin.TooLate);
+                        _countsBuffer[9] += tracker.GetHits(HitMargin.FailMiss);
                     }
                     catch
                     {
@@ -340,8 +417,8 @@ namespace BetterAdofai.Modules.Display
                 }
             }
 
-            _countsBuffer[0] += _fatalMissCount;
-            _countsBuffer[8] += _fatalOverloadCount;
+            _countsBuffer[0] += _fatalOverloadCount;
+            _countsBuffer[9] += _fatalMissCount;
             return _countsBuffer;
         }
 
@@ -369,7 +446,18 @@ namespace BetterAdofai.Modules.Display
                 var scheme = RDConstants.data != null ? RDConstants.data.hitMarginColoursUI : null;
                 if (scheme != null)
                 {
-                    if (spec.ColorMargin == HitMargin.XPerfect)
+                    if (spec.UseXPerfectColor)
+                    {
+                        Color xp = scheme.colourXPerfect;
+                        if (xp.a > 0.01f)
+                        {
+                            xp.a = 1f;
+                            return xp;
+                        }
+                        return spec.FallbackColor;
+                    }
+
+                    if (spec.ColorMargin == HitMargin.PerfectMinus)
                     {
                         return scheme.colourPerfect;
                     }

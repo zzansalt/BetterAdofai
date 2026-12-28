@@ -169,6 +169,12 @@
         <None Include="Font\OFL-Cafe24Ssurround.txt">
             <CopyToOutputDirectory>PreserveNewest</CopyToOutputDirectory>
         </None>
+        <None Include="Font\MaplestoryBold.ttf">
+            <CopyToOutputDirectory>PreserveNewest</CopyToOutputDirectory>
+        </None>
+        <None Include="Font\LICENSE-Maplestory.txt">
+            <CopyToOutputDirectory>PreserveNewest</CopyToOutputDirectory>
+        </None>
         <None Include="Locales\*.json">
             <CopyToOutputDirectory>PreserveNewest</CopyToOutputDirectory>
         </None>
@@ -184,13 +190,14 @@
 
     <Target Name="AfterBuild" Condition="Exists('$(AdofaiDir)\Mods')">
         <ItemGroup>
+            <FontFiles Include="$(ProjectDir)Font\*" />
             <LocaleFiles Include="$(ProjectDir)Locales\*.json" />
         </ItemGroup>
         <MakeDir Directories="$(AdofaiDir)\Mods\$(AssemblyName)" />
         <MakeDir Directories="$(AdofaiDir)\Mods\$(AssemblyName)\Font" />
         <MakeDir Directories="$(AdofaiDir)\Mods\$(AssemblyName)\Locales" />
         <Copy SourceFiles="$(TargetPath);$(ProjectDir)..\Info.json" DestinationFolder="$(AdofaiDir)\Mods\$(AssemblyName)" SkipUnchangedFiles="true" />
-        <Copy SourceFiles="$(ProjectDir)Font\Cafe24Ssurround-v2.0.ttf;$(ProjectDir)Font\OFL-Cafe24Ssurround.txt" DestinationFolder="$(AdofaiDir)\Mods\$(AssemblyName)\Font" SkipUnchangedFiles="true" />
+        <Copy SourceFiles="@(FontFiles)" DestinationFolder="$(AdofaiDir)\Mods\$(AssemblyName)\Font" SkipUnchangedFiles="true" />
         <Copy SourceFiles="@(LocaleFiles)" DestinationFolder="$(AdofaiDir)\Mods\$(AssemblyName)\Locales" SkipUnchangedFiles="true" />
     </Target>
 </Project>

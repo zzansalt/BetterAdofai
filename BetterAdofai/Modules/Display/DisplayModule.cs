@@ -305,6 +305,15 @@ namespace BetterAdofai.Modules.Display
 
             GUILayout.Box(GUIContent.none, theme.Divider, GUILayout.ExpandWidth(true));
 
+            // 개별 판정 표시 토글 (표시 바 방향: 좌=빠름, 우=느림)
+            GUILayout.Label(Loc.T("display.judge.visible_items"), theme.SectionLabel);
+            GUILayout.Space(4f);
+            DrawJudgementToggleRow(theme, jc, 0, 5);
+            GUILayout.Space(4f);
+            DrawJudgementToggleRow(theme, jc, 5, JudgementCounterView.SlotCount);
+
+            GUILayout.Box(GUIContent.none, theme.Divider, GUILayout.ExpandWidth(true));
+
             float offsetX = DrawFloatField(theme, "jc_x", Loc.T("display.item.offset_x"), jc.OffsetX, -960f, 960f);
             if (!Mathf.Approximately(offsetX, jc.OffsetX))
             {
@@ -367,6 +376,27 @@ namespace BetterAdofai.Modules.Display
                 jc.ResetDefaults();
                 _floatInputBuffers.Clear();
                 _viewsDirty = true;
+            }
+            GUILayout.EndHorizontal();
+        }
+
+        private void DrawJudgementToggleRow(SettingsTheme theme, JudgementCounterSettings jc, int start, int endExclusive)
+        {
+            GUILayout.BeginHorizontal();
+            for (int i = start; i < endExclusive && i < JudgementCounterView.SlotCount; i++)
+            {
+                bool visible = jc.IsSlotVisible(i);
+                string label = Loc.T(JudgementCounterView.GetSlotLabelKey(i));
+                if (GUILayout.Button(label, visible ? theme.SegOn : theme.SegOff, GUILayout.ExpandWidth(true)))
+                {
+                    jc.SetSlotVisible(i, !visible);
+                    _viewsDirty = true;
+                }
+
+                if (i + 1 < endExclusive && i + 1 < JudgementCounterView.SlotCount)
+                {
+                    GUILayout.Space(4f);
+                }
             }
             GUILayout.EndHorizontal();
         }

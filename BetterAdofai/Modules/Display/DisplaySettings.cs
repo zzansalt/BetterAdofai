@@ -65,6 +65,53 @@ namespace BetterAdofai.Modules.Display
         public bool Outline { get; set; } = true;
         public bool Shadow { get; set; }
 
+        // 표시 바 방향(좌: 빠름, 우: 느림) 기준 개별 판정 표시 토글
+        public bool ShowOverload { get; set; } = true;
+        public bool ShowTooEarly { get; set; } = true;
+        public bool ShowVeryEarly { get; set; } = true;
+        public bool ShowEarly { get; set; } = true;
+        public bool ShowPerfect { get; set; } = true;
+        public bool ShowXPerfect { get; set; }
+        public bool ShowLate { get; set; } = true;
+        public bool ShowVeryLate { get; set; } = true;
+        public bool ShowTooLate { get; set; } = true;
+        public bool ShowMiss { get; set; } = true;
+
+        public bool IsSlotVisible(int slotIndex)
+        {
+            switch (slotIndex)
+            {
+                case 0: return ShowOverload;
+                case 1: return ShowTooEarly;
+                case 2: return ShowVeryEarly;
+                case 3: return ShowEarly;
+                case 4: return ShowPerfect;
+                case 5: return ShowXPerfect;
+                case 6: return ShowLate;
+                case 7: return ShowVeryLate;
+                case 8: return ShowTooLate;
+                case 9: return ShowMiss;
+                default: return false;
+            }
+        }
+
+        public void SetSlotVisible(int slotIndex, bool visible)
+        {
+            switch (slotIndex)
+            {
+                case 0: ShowOverload = visible; break;
+                case 1: ShowTooEarly = visible; break;
+                case 2: ShowVeryEarly = visible; break;
+                case 3: ShowEarly = visible; break;
+                case 4: ShowPerfect = visible; break;
+                case 5: ShowXPerfect = visible; break;
+                case 6: ShowLate = visible; break;
+                case 7: ShowVeryLate = visible; break;
+                case 8: ShowTooLate = visible; break;
+                case 9: ShowMiss = visible; break;
+            }
+        }
+
         public void ResetDefaults()
         {
             ShowLabels = false;
@@ -74,6 +121,16 @@ namespace BetterAdofai.Modules.Display
             Spacing = 12f;
             Outline = true;
             Shadow = false;
+            ShowOverload = true;
+            ShowTooEarly = true;
+            ShowVeryEarly = true;
+            ShowEarly = true;
+            ShowPerfect = true;
+            ShowXPerfect = false;
+            ShowLate = true;
+            ShowVeryLate = true;
+            ShowTooLate = true;
+            ShowMiss = true;
         }
     }
 

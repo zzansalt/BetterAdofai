@@ -10,14 +10,61 @@ using UnityEngine.TextCore.LowLevel;
 namespace BetterAdofai.Core
 {
     /// <summary>
-    /// 모드 폴더 내장 기본 폰트(Font/Cafe24Ssurround-v2.0.ttf) 및
+    /// 모드 폴더 내장 기본 폰트(카페24 써라운드, 메이플스토리 Bold) 및
     /// OS 시스템·사용자 설치 폰트의 지연 로드와 IMGUI(Font)/UGUI(TMP_FontAsset) 캐싱을 관리합니다.
     /// </summary>
     public static class FontManager
     {
         public const string DefaultFontId = "Default";
-        private const string BundledFontFileName = "Cafe24Ssurround-v2.0.ttf";
+        public const string MaplestoryFontId = "Bundled:MaplestoryBold";
         private const string WindowsFontsRegistryPath = @"SOFTWARE\Microsoft\Windows NT\CurrentVersion\Fonts";
+
+        private sealed class BundledFontSpec
+        {
+            public readonly string Id;
+            public readonly string FileName;
+            public readonly string UnityName;
+            public readonly string LocKey;
+            public readonly string[] Aliases;
+            public string ResolvedPath;
+            public Font LoadedFont;
+            public TMP_FontAsset LoadedTmp;
+
+            public BundledFontSpec(string id, string fileName, string unityName, string locKey, params string[] aliases)
+            {
+                Id = id;
+                FileName = fileName;
+                UnityName = unityName;
+                LocKey = locKey;
+                Aliases = aliases;
+            }
+        }
+
+        private static readonly BundledFontSpec[] BundledSpecs =
+        {
+            new BundledFontSpec(
+                DefaultFontId,
+                "Cafe24Ssurround-v2.0.ttf",
+                "Cafe24 Ssurround",
+                "font.default",
+                "GameFont",
+                "Cafe24 Ssurround",
+                "Cafe24 Ssurround Bold",
+                "카페24 써라운드"),
+            new BundledFontSpec(
+                MaplestoryFontId,
+                "MaplestoryBold.ttf",
+                "Maplestory Bold",
+                "font.bundled.maplestory",
+                "Maplestory",
+                "Maplestory Bold",
+                "Maplestory OTF",
+                "Maplestory OTF Bold",
+                "메이플스토리",
+                "메이플스토리 Bold")
+        };
+
+        public static readonly string[] BundledFontIds = { DefaultFontId, MaplestoryFontId };
 
         private static readonly string[] SafeFallbackFamilies =
         {
@@ -90,9 +137,6 @@ namespace BetterAdofai.Core
         private const int MaxCachedGdiPreviews = 64;
         private const int MaxGdiPreviewLoadsPerFrame = 2;
 
-        private static string _bundledFontPath;
-        private static Font _bundledFont;
-        private static TMP_FontAsset _bundledTmpFont;
         private static TMP_FontAsset _fallbackTmpFont;
         private static Font _safeFallbackFont;
 
@@ -118,43 +162,141 @@ namespace BetterAdofai.Core
                 return;
             }
 
-            string path = Path.Combine(modPath, "Font", BundledFontFileName);
-            if (File.Exists(path))
+            for (int i = 0; i < BundledSpecs.Length; i++)
             {
-                _bundledFontPath = path;
-                GetBundledDefaultFont();
+                BundledFontSpec spec = BundledSpecs[i];
+                string path = Path.Combine(modPath, "Font", spec.FileName);
+                if (File.Exists(path))
+                {
+                    spec.ResolvedPath = path;
+                }
+                else
+                {
+                    Main.ModEntry?.Logger.Warning($"[FontManager] 내장 폰트 파일을 찾을 수 없습니다: {path}");
+                }
             }
-            else
-            {
-                Main.ModEntry?.Logger.Warning($"[FontManager] 내장 폰트 파일을 찾을 수 없습니다: {path}");
-            }
+
+            GetBundledDefaultFont();
         }
 
         public static string NormalizeFontId(string fontId)
         {
-            if (string.IsNullOrWhiteSpace(fontId) ||
-                string.Equals(fontId, DefaultFontId, StringComparison.OrdinalIgnoreCase) ||
-                string.Equals(fontId, "GameFont", StringComparison.OrdinalIgnoreCase) ||
-                IsBundledAlias(fontId))
+            if (string.IsNullOrWhiteSpace(fontId))
             {
                 return DefaultFontId;
             }
 
-            return fontId.Trim();
+            string trimmed = fontId.Trim();
+            BundledFontSpec bundled = FindBundledSpec(trimmed);
+            if (bundled != null)
+            {
+                return bundled.Id;
+            }
+
+            return trimmed;
+        }
+
+        public static bool IsBundledFont(string fontId)
+        {
+            return FindBundledSpecById(NormalizeFontId(fontId)) != null;
+        }
+
+        public static bool MatchesBundledSearch(string bundledId, string query)
+        {
+            if (string.IsNullOrEmpty(query))
+            {
+                return true;
+            }
+
+            BundledFontSpec spec = FindBundledSpecById(bundledId);
+            if (spec == null)
+            {
+                return false;
+            }
+
+            string displayName = Loc.T(spec.LocKey);
+            if (ContainsIgnoreCase(displayName, query) ||
+                ContainsIgnoreCase(spec.UnityName, query) ||
+                ContainsIgnoreCase("default", query) ||
+                ContainsIgnoreCase("기본", query))
+            {
+                return true;
+            }
+
+            for (int i = 0; i < spec.Aliases.Length; i++)
+            {
+                if (ContainsIgnoreCase(spec.Aliases[i], query))
+                {
+                    return true;
+                }
+            }
+
+            return false;
+        }
+
+        private static bool ContainsIgnoreCase(string text, string query)
+        {
+            return !string.IsNullOrEmpty(text) &&
+                   text.IndexOf(query, StringComparison.OrdinalIgnoreCase) >= 0;
+        }
+
+        private static BundledFontSpec FindBundledSpecById(string id)
+        {
+            if (string.IsNullOrEmpty(id))
+            {
+                return null;
+            }
+
+            for (int i = 0; i < BundledSpecs.Length; i++)
+            {
+                if (string.Equals(BundledSpecs[i].Id, id, StringComparison.OrdinalIgnoreCase))
+                {
+                    return BundledSpecs[i];
+                }
+            }
+
+            return null;
+        }
+
+        private static BundledFontSpec FindBundledSpec(string name)
+        {
+            if (string.IsNullOrEmpty(name))
+            {
+                return null;
+            }
+
+            for (int i = 0; i < BundledSpecs.Length; i++)
+            {
+                BundledFontSpec spec = BundledSpecs[i];
+                if (string.Equals(spec.Id, name, StringComparison.OrdinalIgnoreCase))
+                {
+                    return spec;
+                }
+
+                for (int j = 0; j < spec.Aliases.Length; j++)
+                {
+                    if (string.Equals(spec.Aliases[j], name, StringComparison.OrdinalIgnoreCase))
+                    {
+                        return spec;
+                    }
+                }
+            }
+
+            return null;
         }
 
         private static bool IsBundledAlias(string name)
         {
-            return string.Equals(name, "Cafe24 Ssurround", StringComparison.OrdinalIgnoreCase) ||
-                   string.Equals(name, "Cafe24 Ssurround Bold", StringComparison.OrdinalIgnoreCase);
+            return FindBundledSpec(name) != null;
         }
 
         public static string GetDisplayName(string fontId)
         {
             string id = NormalizeFontId(fontId);
-            if (id == DefaultFontId)
+            BundledFontSpec bundled = FindBundledSpecById(id);
+            if (bundled != null)
             {
-                return Loc.T("font.default");
+                return Loc.T(bundled.LocKey);
             }
 
             if (string.Equals(Loc.CurrentCode, "ko", StringComparison.OrdinalIgnoreCase) &&
@@ -240,6 +382,11 @@ namespace BetterAdofai.Core
                     continue;
                 }
 
+                if (!string.IsNullOrEmpty(info.KoreanName) && IsBundledAlias(info.KoreanName))
+                {
+                    continue;
+                }
+
                 if (!string.IsNullOrEmpty(info.KoreanName) &&
                     !string.Equals(info.KoreanName, name, StringComparison.OrdinalIgnoreCase))
                 {
@@ -300,16 +447,30 @@ namespace BetterAdofai.Core
         }
 
         /// <summary>
-        /// Font/Cafe24Ssurround-v2.0.ttf 파일을 디스크에서 직접 로드한 UnityEngine.Font (Unity 6 IMGUI용).
+        /// 모드 내장 기본 폰트(카페24 써라운드)를 디스크에서 직접 로드한 UnityEngine.Font (Unity 6 IMGUI용).
         /// </summary>
         public static Font GetBundledDefaultFont()
         {
-            if (_bundledFont != null)
+            return GetBundledFont(DefaultFontId);
+        }
+
+        /// <summary>
+        /// 지정한 내장 폰트 ID의 UnityEngine.Font를 지연 로드해 반환합니다.
+        /// </summary>
+        public static Font GetBundledFont(string bundledId)
+        {
+            BundledFontSpec spec = FindBundledSpecById(bundledId);
+            if (spec == null)
             {
-                return _bundledFont;
+                return null;
             }
 
-            return _bundledFont = TryLoadFontFromPath(_bundledFontPath, "Cafe24 Ssurround");
+            if (spec.LoadedFont != null)
+            {
+                return spec.LoadedFont;
+            }
+
+            return spec.LoadedFont = TryLoadFontFromPath(spec.ResolvedPath, spec.UnityName);
         }
 
         /// <summary>
@@ -320,13 +481,15 @@ namespace BetterAdofai.Core
             string id = NormalizeFontId(fontId);
             _activeFontId = id;
 
-            if (id != DefaultFontId)
+            if (FindBundledSpecById(id) != null)
             {
-                Font resolved = GetOrLoadCustomFont(id, baseSize);
-                if (resolved != null)
-                {
-                    return resolved;
-                }
+                return GetBundledFont(id) ?? GetBundledDefaultFont() ?? GetSafeFallbackFont();
+            }
+
+            Font resolved = GetOrLoadCustomFont(id, baseSize);
+            if (resolved != null)
+            {
+                return resolved;
             }
 
             return GetBundledDefaultFont() ?? GetSafeFallbackFont();
@@ -340,9 +503,9 @@ namespace BetterAdofai.Core
         {
             string id = NormalizeFontId(fontId);
 
-            if (id == DefaultFontId)
+            if (FindBundledSpecById(id) != null)
             {
-                return GetBundledDefaultFont() ?? GetSafeFallbackFont();
+                return GetBundledFont(id) ?? GetBundledDefaultFont() ?? GetSafeFallbackFont();
             }
 
             if (FontCache.TryGetValue(id, out Font cached))
@@ -496,9 +659,9 @@ namespace BetterAdofai.Core
         {
             string id = NormalizeFontId(fontId);
 
-            if (id == DefaultFontId)
+            if (FindBundledSpecById(id) != null)
             {
-                TMP_FontAsset bundledTmp = GetBundledTmpFont();
+                TMP_FontAsset bundledTmp = GetBundledTmpFont(id);
                 if (bundledTmp != null)
                 {
                     return bundledTmp;
@@ -557,7 +720,7 @@ namespace BetterAdofai.Core
                 }
             }
 
-            return GetBundledTmpFont() ?? GetFallbackTmpFont() ?? TMP_Settings.defaultFontAsset;
+            return GetBundledTmpFont(DefaultFontId) ?? GetFallbackTmpFont() ?? TMP_Settings.defaultFontAsset;
         }
 
         private static bool IsKnownOsFont(string id)
@@ -735,15 +898,21 @@ namespace BetterAdofai.Core
             }
         }
 
-        private static TMP_FontAsset GetBundledTmpFont()
+        private static TMP_FontAsset GetBundledTmpFont(string bundledId)
         {
-            if (_bundledTmpFont != null)
+            BundledFontSpec spec = FindBundledSpecById(bundledId);
+            if (spec == null)
             {
-                return _bundledTmpFont;
+                return null;
             }
 
-            _bundledTmpFont = TryCreateFileTmpFont(GetBundledDefaultFont(), _bundledFontPath);
-            return _bundledTmpFont;
+            if (spec.LoadedTmp != null)
+            {
+                return spec.LoadedTmp;
+            }
+
+            spec.LoadedTmp = TryCreateFileTmpFont(GetBundledFont(spec.Id), spec.ResolvedPath);
+            return spec.LoadedTmp;
         }
 
         private static TMP_FontAsset TryCreateFileTmpFont(Font sourceFont, string filePath)
