@@ -179,6 +179,14 @@ namespace BetterAdofai.Modules.Replay
             if (!_isRecording || _activeRun == null)
             {
                 OnRunStarted(ctrl, Math.Max(0, ctrl.currentSeqID));
+                return;
+            }
+
+            // 체크포인트 부활(States.Checkpoint -> PlayerControl) 직후 실제 시작 타일이 0보다 크면 헤더를 정확히 동기화합니다.
+            if (_activeRun.Body.Events.Count == 0 && ctrl.currentSeqID > _activeRun.Header.StartSeqId)
+            {
+                _activeRun.Header.StartSeqId = ctrl.currentSeqID;
+                _activeRun.Header.StartCheckpoint = Math.Max(_activeRun.Header.StartCheckpoint, ctrl.currentSeqID);
             }
         }
 

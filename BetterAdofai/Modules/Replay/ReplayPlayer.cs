@@ -178,6 +178,16 @@ namespace BetterAdofai.Modules.Replay
     }
 
     [ModulePatch(typeof(ReplayModule))]
+    [HarmonyPatch(typeof(ffxCheckpoint), "StartEffect")]
+    internal static class ReplayBlockCheckpointPatch
+    {
+        private static bool Prefix()
+        {
+            return !ReplayPlayer.IsPlaying;
+        }
+    }
+
+    [ModulePatch(typeof(ReplayModule))]
     [HarmonyPatch(typeof(scrConductor), "PlayHitTimes")]
     internal static class ReplayBlockHitSoundsWhenPausedPatch
     {
@@ -656,7 +666,8 @@ namespace BetterAdofai.Modules.Replay
             _hasReachedEnd = false;
             _manualPausedSongPos = 0d;
 
-            int effectiveStartSeq = startSeqId > 0 ? startSeqId : Math.Max(0, primary.Header.StartSeqId);
+            int recordedStart = ResolveRecordedStartTile(primary);
+            int effectiveStartSeq = startSeqId > 0 ? Math.Max(startSeqId, recordedStart) : recordedStart;
             _pendingPrimary = primary;
             _pendingGhost = ghost;
             _pendingStartSeqId = effectiveStartSeq;
@@ -677,7 +688,8 @@ namespace BetterAdofai.Modules.Replay
             GCS.difficulty = (Difficulty)h.Difficulty;
             GCS.currentSpeedTrial = h.SpeedMultiplier > 0.05f ? h.SpeedMultiplier : 1f;
             GCS.speedTrialMode = Math.Abs(GCS.currentSpeedTrial - 1f) > 0.001f;
-            GCS.checkpointNum = Math.Max(0, h.StartCheckpoint);
+            // 공식/커스텀 모두 체크포인트 부활 상태(States.Checkpoint·음소거·4박자 되감기)로 빠지지 않게 0으로 띄운 뒤 SeekToTile로 정확히 진입합니다.
+            GCS.checkpointNum = 0;
 
             try
             {
@@ -786,16 +798,32 @@ namespace BetterAdofai.Modules.Replay
             // 레벨이 PlayerControl에 진입하면 초기 스냅샷·Seek·영상 녹화 시작
             if (_awaitingGameplayStart)
             {
+                if (_pendingStartSeqId > 0 && ctrl.state == States.Countdown)
+                {
+                    ctrl.forceNoCountdown = true;
+                }
+
                 if (ctrl.state == States.PlayerControl)
                 {
                     _awaitingGameplayStart = false;
+                    ctrl.forceNoCountdown = false;
                     EnsureBaseStateCaptured(conductor, scrLevelMaker.instance);
 
-                    if (_pendingStartSeqId > 0 && ctrl.currentSeqID != _pendingStartSeqId)
+                    if (ctrl.playerOne != null)
                     {
-                        SeekToTile(_pendingStartSeqId);
+                        ctrl.playerOne.responsive = true;
                     }
+
+                    int targetStart = _pendingStartSeqId > 0 ? _pendingStartSeqId : GetRecordedStartTile();
                     _pendingStartSeqId = 0;
+                    if (targetStart > 0 && ctrl.currentSeqID != targetStart)
+                    {
+                        SeekToTile(targetStart);
+                    }
+                    else if (targetStart > 0)
+                    {
+                        RealignEventCursorToTile(ctrl.currentSeqID);
+                    }
 
                     if (_pendingVideoJob != null)
                     {
@@ -836,6 +864,29 @@ namespace BetterAdofai.Modules.Replay
                 ApplyPlaybackSpeed(conductor);
                 PumpReplayEvents(ctrl, conductor);
                 _manualPausedSongPos = CurrentSongPos;
+
+                // 중단(Aborted) 기록 등 종료 이벤트 없이 마지막 녹화 시점을 지나친 경우 제자리 회전 대신 깔끔히 정지합니다.
+                if (!_hasReachedEnd &&
+                    _currentReplay.Header.Result != ReplayResult.Cleared &&
+                    _currentReplay.Body != null &&
+                    _currentReplay.Body.Events != null &&
+                    _currentReplay.Body.Events.Count > 0 &&
+                    _nextEventIndex >= _currentReplay.Body.Events.Count)
+                {
+                    double lastEvPos = _currentReplay.Body.Events[_currentReplay.Body.Events.Count - 1].SongPos;
+                    if (conductor.songposition_minusi > lastEvPos + 0.35d)
+                    {
+                        _hasReachedEnd = true;
+                        if (ReplayVideoExporter.IsExporting)
+                        {
+                            ReplayVideoExporter.NotifyReplayEnded();
+                        }
+                        else
+                        {
+                            SetPaused(true);
+                        }
+                    }
+                }
             }
 
             GhostOverlay.Update(CurrentSongPos);
@@ -1161,8 +1212,9 @@ namespace BetterAdofai.Modules.Replay
                 return;
             }
 
-            int totalTiles = GetLiveTotalTiles();
-            int targetSeq = Mathf.Clamp(Mathf.RoundToInt(normalized01 * totalTiles), 0, totalTiles);
+            int minTile = GetRecordedStartTile();
+            int maxTile = GetRecordedEndTile();
+            int targetSeq = minTile + Mathf.RoundToInt(Mathf.Clamp01(normalized01) * Math.Max(0, maxTile - minTile));
             SeekToTile(targetSeq);
         }
 
@@ -1191,7 +1243,9 @@ namespace BetterAdofai.Modules.Replay
             ctrl.audioPaused = false;
 
             int maxTile = Math.Max(0, lm.listFloors.Count - 1);
-            int clamped = Mathf.Clamp(targetSeqId, 0, maxTile);
+            int recMin = Mathf.Clamp(GetRecordedStartTile(), 0, maxTile);
+            int recMax = Mathf.Clamp(GetRecordedEndTile(), recMin, maxTile);
+            int clamped = Mathf.Clamp(targetSeqId, recMin, recMax);
 
             try
             {
@@ -1346,15 +1400,16 @@ namespace BetterAdofai.Modules.Replay
             }
 
             int curTile = GetLiveCurrentTile();
-            int maxTile = GetLiveTotalTiles();
+            int minTile = GetRecordedStartTile();
+            int maxTile = GetRecordedEndTile();
             int dir = deltaTiles > 0 ? 1 : -1;
-            int target = Mathf.Clamp(curTile + deltaTiles, 0, maxTile);
+            int target = Mathf.Clamp(curTile + deltaTiles, minTile, maxTile);
 
             var lm = scrLevelMaker.instance;
             if (lm != null && lm.listFloors != null)
             {
-                // midSpin 타일은 scrController.Scrub 내부에서 인접 타일로 보정되므로 이동 방향으로 건너뜁니다.
-                while (target > 0 && target < maxTile &&
+                // midSpin 타일은 scrController.Scrub 내부에서 인접 타일로 보정되므로 녹화 범위 안에서 이동 방향으로 건너뜁니다.
+                while (target > minTile && target < maxTile &&
                        target < lm.listFloors.Count &&
                        lm.listFloors[target] != null &&
                        lm.listFloors[target].midSpin)
@@ -1376,9 +1431,7 @@ namespace BetterAdofai.Modules.Replay
                 return;
             }
 
-            int startTile = GetReplayStartTile();
-            int target = (startTile > 0 && GetLiveCurrentTile() <= startTile) ? 0 : startTile;
-            SeekToTile(target);
+            SeekToTile(GetRecordedStartTile());
         }
 
         public static void SeekToEnd()
@@ -1393,29 +1446,20 @@ namespace BetterAdofai.Modules.Replay
                 SetPaused(true);
             }
 
-            int maxTile = GetLiveTotalTiles();
-            int endTile = GetReplayEndTile();
-            int target = (endTile < maxTile && GetLiveCurrentTile() >= endTile) ? maxTile : endTile;
-            SeekToTile(target);
-            if (target >= endTile)
-            {
-                _hasReachedEnd = true;
-            }
+            int endTile = GetRecordedEndTile();
+            SeekToTile(endTile);
+            _hasReachedEnd = true;
         }
 
-        private static int GetReplayStartTile()
+        public static int GetRecordedStartTile()
         {
-            if (_currentReplay == null || _currentReplay.Header == null)
-            {
-                return 0;
-            }
-
-            return Mathf.Clamp(_currentReplay.Header.StartSeqId, 0, GetLiveTotalTiles());
+            return Mathf.Clamp(ResolveRecordedStartTile(_currentReplay), 0, GetLiveTotalTiles());
         }
 
-        private static int GetReplayEndTile()
+        public static int GetRecordedEndTile()
         {
             int maxTile = GetLiveTotalTiles();
+            int minTile = GetRecordedStartTile();
             if (_currentReplay == null || _currentReplay.Header == null)
             {
                 return maxTile;
@@ -1433,7 +1477,29 @@ namespace BetterAdofai.Modules.Replay
                 recorded = Math.Max(recorded, events[events.Count - 1].SeqId);
             }
 
-            return recorded > 0 ? Mathf.Clamp(recorded, 0, maxTile) : maxTile;
+            return recorded > 0 ? Mathf.Clamp(recorded, minTile, maxTile) : maxTile;
+        }
+
+        private static int GetReplayStartTile() => GetRecordedStartTile();
+        private static int GetReplayEndTile() => GetRecordedEndTile();
+
+        private static int ResolveRecordedStartTile(ReplayData data)
+        {
+            if (data == null || data.Header == null)
+            {
+                return 0;
+            }
+
+            int start = Math.Max(0, Math.Max(data.Header.StartSeqId, data.Header.StartCheckpoint));
+            if (start == 0 && data.Body != null && data.Body.Events != null && data.Body.Events.Count > 0)
+            {
+                int firstEvSeq = data.Body.Events[0].SeqId;
+                if (firstEvSeq > 0)
+                {
+                    start = firstEvSeq;
+                }
+            }
+            return start;
         }
 
         private static double ComputeTileZeroStartTime(scrConductor conductor, scrLevelMaker lm)
@@ -1509,7 +1575,7 @@ namespace BetterAdofai.Modules.Replay
             }
 
             SetPaused(false);
-            SeekToTile(_currentReplay.Header.StartSeqId);
+            SeekToTile(GetRecordedStartTile());
         }
 
         public static void ExitToHub()
@@ -1771,6 +1837,7 @@ namespace BetterAdofai.Modules.Replay
             {
                 if (origin == null || origin.Kind == ReplayOriginKind.Lobby)
                 {
+                    GCS.checkpointNum = 0;
                     GCS.customLevelPaths = null;
                     GCS.sceneToLoad = GCNS.sceneLevelSelect;
                     SceneManager.LoadScene(GCNS.sceneLevelSelect);
@@ -1873,6 +1940,10 @@ namespace BetterAdofai.Modules.Replay
             _capturedInitialBgColor = false;
             FloorSnapshots.Clear();
             CaptureInitialSceneAndFloorSnapshots(lm);
+            if (_pendingStartSeqId > 0)
+            {
+                ctrl.forceNoCountdown = true;
+            }
             IsPlaying = true;
 
             EnforceRecordedDifficulty();
@@ -1976,11 +2047,16 @@ namespace BetterAdofai.Modules.Replay
 
             try
             {
+                player.responsive = true;
                 scrPlanet chosen = player.planetarySystem != null ? player.planetarySystem.chosenPlanet : ctrl.chosenPlanet;
                 if (ev.PlanetAngle != 0d && chosen != null)
                 {
-                    chosen.angle = ev.PlanetAngle;
-                    chosen.cachedAngle = ev.PlanetAngle;
+                    // Scrub 이후 snappedLastAngle이 [0, 2π) 기준으로 재정렬되므로 누적 회전 수 차이를 2π 단위로 보정합니다.
+                    double targetAngle = chosen.targetExitAngle;
+                    double diff = ev.PlanetAngle - targetAngle;
+                    double wrappedAngle = targetAngle + diff - Math.Round(diff / (2d * Math.PI)) * (2d * Math.PI);
+                    chosen.angle = wrappedAngle;
+                    chosen.cachedAngle = wrappedAngle;
                 }
 
                 int seqBefore = ctrl.currentSeqID;

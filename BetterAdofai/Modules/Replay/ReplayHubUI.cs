@@ -336,10 +336,12 @@ namespace BetterAdofai.Modules.Replay
                 : (h.Result == ReplayResult.Aborted
                     ? string.Format(CultureInfo.InvariantCulture, "ABORT {0:0.0}%", h.ProgressPercent)
                     : string.Format(CultureInfo.InvariantCulture, "FAIL {0:0.0}%", h.ProgressPercent));
+            string cpTag = h.StartSeqId > 0 ? $"  ·  CP {h.StartSeqId}" : string.Empty;
             string meta = string.Format(
                 CultureInfo.InvariantCulture,
-                "{0}  ·  {1}  ·  X-ACC {2:0.00}%  ·  {3:0.##}x",
+                "{0}{1}  ·  {2}  ·  X-ACC {3:0.00}%  ·  {4:0.##}x",
                 FormatSource(h.SourceType),
+                cpTag,
                 resultTag,
                 h.XAccuracyPercent,
                 h.SpeedMultiplier);
@@ -352,10 +354,12 @@ namespace BetterAdofai.Modules.Replay
             var h = entry.Header;
 
             GUILayout.Label(h.GetDisplayTitle(), theme.RowName);
+            string cpInfo = h.StartSeqId > 0 ? $"  ·  CP {h.StartSeqId}~{h.EndSeqId}" : string.Empty;
             string sub = string.Format(
                 CultureInfo.InvariantCulture,
-                "{0}  ·  {1}  ·  {2:0.##}x  ·  {3:yyyy-MM-dd HH:mm:ss}  ·  {4:0.0} KB",
+                "{0}{1}  ·  {2}  ·  {3:0.##}x  ·  {4:yyyy-MM-dd HH:mm:ss}  ·  {5:0.0} KB",
                 FormatSource(h.SourceType),
+                cpInfo,
                 (Difficulty)h.Difficulty,
                 h.SpeedMultiplier,
                 entry.RecordedAtLocal,

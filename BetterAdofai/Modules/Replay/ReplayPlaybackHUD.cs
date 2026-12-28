@@ -89,9 +89,15 @@ namespace BetterAdofai.Modules.Replay
 
             int curTile = ReplayPlayer.GetLiveCurrentTile();
             int totalTiles = ReplayPlayer.GetLiveTotalTiles();
+            int startTile = ReplayPlayer.GetRecordedStartTile();
+            int endTile = ReplayPlayer.GetRecordedEndTile();
+            string cpPrefix = startTile > 0 ? $"CP {startTile}  ·  " : string.Empty;
+            string tileRangeInfo = endTile < totalTiles
+                ? $"{curTile}/{endTile} ({totalTiles})"
+                : $"{curTile}/{totalTiles}";
             string centerInfo = ReplayPlayer.HasReachedEnd
-                ? $"{Loc.T("replay.hud.ended")}  ·  {FormatTime(ReplayPlayer.CurrentSongPos)} / {FormatTime(ReplayPlayer.TotalDuration)}  ·  {curTile}/{totalTiles}"
-                : $"{FormatTime(ReplayPlayer.CurrentSongPos)} / {FormatTime(ReplayPlayer.TotalDuration)}  ·  {curTile}/{totalTiles}";
+                ? $"{Loc.T("replay.hud.ended")}  ·  {cpPrefix}{FormatTime(ReplayPlayer.CurrentSongPos)} / {FormatTime(ReplayPlayer.TotalDuration)}  ·  {tileRangeInfo}"
+                : $"{cpPrefix}{FormatTime(ReplayPlayer.CurrentSongPos)} / {FormatTime(ReplayPlayer.TotalDuration)}  ·  {tileRangeInfo}";
             GUILayout.Label(centerInfo, theme.RowDesc);
 
             GUILayout.FlexibleSpace();
@@ -117,9 +123,9 @@ namespace BetterAdofai.Modules.Replay
             }
             GUILayout.EndHorizontal();
 
-            // 2행: 타임라인 시크 바 (실패/미스 마커 포함)
+            // 2행: 타임라인 시크 바 (체크포인트 기록은 녹화 구간 startTile..endTile 기준으로 매핑)
             Rect trackRect = GUILayoutUtility.GetRect(barWidth - 32f, 20f, GUILayout.ExpandWidth(true), GUILayout.Height(20f));
-            DrawTimelineTrack(trackRect, curTile, totalTiles);
+            DrawTimelineTrack(trackRect, curTile, startTile, endTile);
 
             GUILayout.Space(4f);
 
@@ -242,23 +248,24 @@ namespace BetterAdofai.Modules.Replay
                 (_speedMenuOpen && _speedMenuRect.Contains(guiMouse));
         }
 
-        private void DrawTimelineTrack(Rect rect, int curTile, int totalTiles)
+        private void DrawTimelineTrack(Rect rect, int curTile, int startTile, int endTile)
         {
             float barY = rect.y + (rect.height - 6f) * 0.5f;
             var bgRect = new Rect(rect.x, barY, rect.width, 6f);
+            int span = Math.Max(1, endTile - startTile);
 
             Color prev = GUI.color;
             GUI.color = new Color(0.18f, 0.20f, 0.26f, 1f);
             GUI.DrawTexture(bgRect, _solidTex);
 
-            float ratio = totalTiles > 0 ? Mathf.Clamp01((float)curTile / totalTiles) : 0f;
+            float ratio = Mathf.Clamp01((float)(curTile - startTile) / span);
             var fillRect = new Rect(rect.x, barY, rect.width * ratio, 6f);
             GUI.color = new Color(0.49f, 0.55f, 1.0f, 1f);
             GUI.DrawTexture(fillRect, _solidTex);
 
             // 미스/실패 마커 표시
             var replay = ReplayPlayer.CurrentReplay;
-            if (replay != null && replay.Body != null && replay.Body.Events != null && totalTiles > 0)
+            if (replay != null && replay.Body != null && replay.Body.Events != null)
             {
                 var events = replay.Body.Events;
                 GUI.color = new Color(0.95f, 0.35f, 0.38f, 0.9f);
@@ -269,7 +276,7 @@ namespace BetterAdofai.Modules.Replay
                         ev.EventType == ReplayEventType.Overload ||
                         ev.EventType == ReplayEventType.Fail)
                     {
-                        float mx = rect.x + Mathf.Clamp01((float)ev.SeqId / totalTiles) * rect.width;
+                        float mx = rect.x + Mathf.Clamp01((float)(ev.SeqId - startTile) / span) * rect.width;
                         GUI.DrawTexture(new Rect(mx - 1f, barY - 3f, 2f, 12f), _solidTex);
                     }
                 }
@@ -293,16 +300,16 @@ namespace BetterAdofai.Modules.Replay
                         ReplayPlayer.SetPaused(true);
                     }
                     _lastDragSeekSeq = -1;
-                    float norm = Mathf.Clamp01((e.mousePosition.x - rect.x) / Mathf.Max(1f, rect.width));
-                    int targetSeq = Mathf.Clamp(Mathf.RoundToInt(norm * totalTiles), 0, totalTiles);
+                    float norm = Mathf.Clamp01((e.mousePosition.x - rect.x) / Math.Max(1f, rect.width));
+                    int targetSeq = Mathf.Clamp(startTile + Mathf.RoundToInt(norm * span), startTile, endTile);
                     _lastDragSeekSeq = targetSeq;
                     ReplayPlayer.SeekToTile(targetSeq);
                     e.Use();
                 }
                 else if (e.type == EventType.MouseDrag && _draggingTimeline)
                 {
-                    float norm = Mathf.Clamp01((e.mousePosition.x - rect.x) / Mathf.Max(1f, rect.width));
-                    int targetSeq = Mathf.Clamp(Mathf.RoundToInt(norm * totalTiles), 0, totalTiles);
+                    float norm = Mathf.Clamp01((e.mousePosition.x - rect.x) / Math.Max(1f, rect.width));
+                    int targetSeq = Mathf.Clamp(startTile + Mathf.RoundToInt(norm * span), startTile, endTile);
                     if (targetSeq != _lastDragSeekSeq)
                     {
                         _lastDragSeekSeq = targetSeq;
