@@ -149,8 +149,24 @@ namespace BetterAdofai.Modules.Display
         XPerfect
     }
 
+    public sealed class ComboGradientStop
+    {
+        public float Percent { get; set; }
+        public string ColorHex { get; set; } = "#FFFFFF";
+
+        public ComboGradientStop() { }
+
+        public ComboGradientStop(float percent, string colorHex)
+        {
+            Percent = Mathf.Clamp(percent, 0f, 100f);
+            ColorHex = string.IsNullOrWhiteSpace(colorHex) ? "#FFFFFF" : colorHex.Trim();
+        }
+    }
+
     public sealed class ComboCounterSettings
     {
+        public const int MaxGradientStops = 8;
+
         public bool Enabled { get; set; }
         public ComboMode Mode { get; set; } = ComboMode.Perfect;
         public bool AnimationEnabled { get; set; } = true;
@@ -160,11 +176,42 @@ namespace BetterAdofai.Modules.Display
         public string StartColorHex { get; set; } = "#FFFFFF";
         public string MidColorHex { get; set; } = "#58A6FF";
         public string EndColorHex { get; set; } = "#F06449";
+        public List<ComboGradientStop> GradientStops { get; set; } = new List<ComboGradientStop>();
         public float OffsetX { get; set; }
         public float OffsetY { get; set; } = -56f;
         public int FontSize { get; set; } = 60;
         public bool Outline { get; set; } = true;
         public bool Shadow { get; set; } = true;
+
+        public void EnsureGradientStops()
+        {
+            if (GradientStops == null)
+            {
+                GradientStops = new List<ComboGradientStop>();
+            }
+
+            if (GradientStops.Count == 0)
+            {
+                GradientStops.Add(new ComboGradientStop(0f, StartColorHex ?? "#FFFFFF"));
+                GradientStops.Add(new ComboGradientStop(50f, MidColorHex ?? "#58A6FF"));
+                GradientStops.Add(new ComboGradientStop(100f, EndColorHex ?? "#F06449"));
+            }
+        }
+
+        public void SetGradientPreset(string startHex, string midHex, string endHex)
+        {
+            StartColorHex = startHex;
+            MidColorHex = midHex;
+            EndColorHex = endHex;
+            if (GradientStops == null)
+            {
+                GradientStops = new List<ComboGradientStop>();
+            }
+            GradientStops.Clear();
+            GradientStops.Add(new ComboGradientStop(0f, startHex));
+            GradientStops.Add(new ComboGradientStop(50f, midHex));
+            GradientStops.Add(new ComboGradientStop(100f, endHex));
+        }
 
         public void ResetDefaults()
         {
@@ -173,9 +220,7 @@ namespace BetterAdofai.Modules.Display
             ShowLabel = true;
             LabelText = "COMBO";
             GradientEnabled = true;
-            StartColorHex = "#FFFFFF";
-            MidColorHex = "#58A6FF";
-            EndColorHex = "#F06449";
+            SetGradientPreset("#FFFFFF", "#58A6FF", "#F06449");
             OffsetX = 0f;
             OffsetY = -56f;
             FontSize = 60;
@@ -205,6 +250,8 @@ namespace BetterAdofai.Modules.Display
         public string BackgroundColorHex { get; set; } = "#14161D";
         public float BackgroundAlpha { get; set; } = 0.72f;
         public bool ShowPercentText { get; set; }
+        public bool ShowCheckpointMarkers { get; set; } = true;
+        public bool ShowBestMarker { get; set; } = true;
 
         public void ResetDefaults()
         {
@@ -220,6 +267,8 @@ namespace BetterAdofai.Modules.Display
             BackgroundColorHex = "#14161D";
             BackgroundAlpha = 0.72f;
             ShowPercentText = false;
+            ShowCheckpointMarkers = true;
+            ShowBestMarker = true;
         }
     }
 
@@ -261,6 +310,7 @@ namespace BetterAdofai.Modules.Display
             {
                 ComboCounter = new ComboCounterSettings();
             }
+            ComboCounter.EnsureGradientStops();
 
             if (ProgressBar == null)
             {

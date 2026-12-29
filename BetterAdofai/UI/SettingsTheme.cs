@@ -31,8 +31,11 @@ namespace BetterAdofai.UI
         public GUIStyle RowName { get; private set; }
         public GUIStyle RowNameDim { get; private set; }
         public GUIStyle RowDesc { get; private set; }
+        public GUIStyle FieldLabel { get; private set; }
+        public GUIStyle InlineLabel { get; private set; }
         public GUIStyle BetaBadge { get; private set; }
         public GUIStyle Value { get; private set; }
+        public float ControlRowHeight { get; private set; }
         public GUIStyle TabOn { get; private set; }
         public GUIStyle TabOff { get; private set; }
         public GUIStyle PillOn { get; private set; }
@@ -161,6 +164,22 @@ namespace BetterAdofai.UI
             Value.normal.textColor = textPrimary;
 
             int btnSize = Mathf.Max(11, clampedSize - 1);
+            ControlRowHeight = Mathf.Max(28f, btnSize + 15f);
+
+            FieldLabel = new GUIStyle(RowName)
+            {
+                alignment = TextAnchor.MiddleLeft,
+                margin = new RectOffset(0, 0, 2, 2),
+                fixedHeight = ControlRowHeight
+            };
+
+            InlineLabel = new GUIStyle(RowDesc)
+            {
+                alignment = TextAnchor.MiddleLeft,
+                wordWrap = false,
+                margin = new RectOffset(0, 0, 2, 2),
+                fixedHeight = ControlRowHeight
+            };
             // 고정 폭(fixedWidth) 없이 패딩으로 여백을 주어 언어·폰트 크기 변화에도 잘리지 않게 유지합니다.
             TabOn = MakeButtonStyle(accent, onAccentText, Color.clear, 0f, 8, btnSize, 16, 6);
             TabOff = MakeButtonStyle(new Color(0.12f, 0.125f, 0.148f, 1f), textSecondary, Color.clear, 0f, 8, btnSize, 16, 6);
@@ -236,7 +255,7 @@ namespace BetterAdofai.UI
             {
                 GUIStyle[] allStyles =
                 {
-                    SectionLabel, RowName, RowNameDim, WarningTitle, RowDesc, BetaBadge, Value,
+                    SectionLabel, RowName, RowNameDim, FieldLabel, InlineLabel, WarningTitle, RowDesc, BetaBadge, Value,
                     TabOn, TabOff, SubTabOn, SubTabOff, PillOn, PillOff, SegOn, SegOff,
                     Button, ButtonOn, SmallButton, DangerButton, ListOn, ListOff, InputPlaceholder
                 };

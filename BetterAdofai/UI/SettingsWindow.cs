@@ -158,8 +158,13 @@ namespace BetterAdofai.UI
 
         public bool ColorSwatch(Color color, float size = 20f, bool clickable = false)
         {
-            Rect rect = GUILayoutUtility.GetRect(size, size, GUILayout.Width(size), GUILayout.Height(size));
-            rect.y += 4f;
+            float slotH = Mathf.Max(size, _theme.ControlRowHeight > 0f ? _theme.ControlRowHeight : 28f);
+            Rect slot = GUILayoutUtility.GetRect(size, slotH, GUILayout.Width(size), GUILayout.Height(slotH));
+            Rect rect = new Rect(
+                slot.x,
+                slot.y + (slot.height - size) * 0.5f,
+                size,
+                size);
             Color prev = GUI.color;
             GUI.color = color;
             if (_theme.SwatchTexture != null)

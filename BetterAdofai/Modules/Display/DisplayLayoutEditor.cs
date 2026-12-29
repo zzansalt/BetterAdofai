@@ -46,6 +46,13 @@ namespace BetterAdofai.Modules.Display
         private EditSnapshot _judgeBackup;
         private bool _hasJudgeBackup;
 
+        private ProgressBarSettings _pbarSettings;
+        private ProgressBarView _pbarView;
+        private Vector2 _pbarBackupOffset;
+        private float _pbarBackupWidth;
+        private float _pbarBackupHeight;
+        private bool _hasPbarBackup;
+
         private bool _wasUmmOpen;
         private GameObject _overlayObject;
         private Image _saveButtonImage;
@@ -63,10 +70,13 @@ namespace BetterAdofai.Modules.Display
         private DisplayView _draggingView;
         private bool _draggingCombo;
         private bool _draggingJudge;
+        private bool _draggingPbar;
         private bool _isResizing;
         private Vector2 _dragStartLocalMouse;
         private Vector2 _dragStartOffset;
         private int _dragStartFontSize;
+        private float _dragStartPbarWidth;
+        private float _dragStartPbarHeight;
 
         public bool IsEditing { get; private set; }
 
@@ -78,7 +88,9 @@ namespace BetterAdofai.Modules.Display
             ComboCounterSettings comboSettings = null,
             ComboCounterView comboView = null,
             JudgementCounterSettings judgeSettings = null,
-            JudgementCounterView judgeView = null)
+            JudgementCounterView judgeView = null,
+            ProgressBarSettings pbarSettings = null,
+            ProgressBarView pbarView = null)
         {
             if (IsEditing || overlayRoot == null)
             {
@@ -120,11 +132,22 @@ namespace BetterAdofai.Modules.Display
                 };
             }
 
+            _pbarSettings = pbarSettings;
+            _pbarView = pbarView;
+            _hasPbarBackup = pbarSettings != null;
+            if (_hasPbarBackup)
+            {
+                _pbarBackupOffset = new Vector2(pbarSettings.OffsetX, pbarSettings.OffsetY);
+                _pbarBackupWidth = pbarSettings.Width;
+                _pbarBackupHeight = pbarSettings.Height;
+            }
+
             IsEditing = true;
             DisplayModule.IsEditingOverlay = true;
             _draggingView = null;
             _draggingCombo = false;
             _draggingJudge = false;
+            _draggingPbar = false;
             _isResizing = false;
 
             overlayRoot.gameObject.SetActive(true);
@@ -138,6 +161,7 @@ namespace BetterAdofai.Modules.Display
 
             AttachComboEditBox();
             AttachJudgeEditBox();
+            AttachPbarEditBox();
 
             // 편집 중 UMM 창이 클릭을 가로채지 않도록 숨기고 종료 시 복원합니다.
             _wasUmmOpen = UnityModManager.UI.Instance != null && UnityModManager.UI.Instance.Opened;
@@ -176,6 +200,14 @@ namespace BetterAdofai.Modules.Display
                     _judgeSettings.OffsetY = _judgeBackup.Offset.y;
                     _judgeSettings.FontSize = _judgeBackup.FontSize;
                 }
+
+                if (_hasPbarBackup && _pbarSettings != null)
+                {
+                    _pbarSettings.OffsetX = _pbarBackupOffset.x;
+                    _pbarSettings.OffsetY = _pbarBackupOffset.y;
+                    _pbarSettings.Width = _pbarBackupWidth;
+                    _pbarSettings.Height = _pbarBackupHeight;
+                }
             }
             else
             {
@@ -186,6 +218,7 @@ namespace BetterAdofai.Modules.Display
             _draggingView = null;
             _draggingCombo = false;
             _draggingJudge = false;
+            _draggingPbar = false;
             _isResizing = false;
             IsEditing = false;
             DisplayModule.IsEditingOverlay = false;
@@ -215,12 +248,22 @@ namespace BetterAdofai.Modules.Display
                 _judgeView.ResizeHandle = null;
             }
 
+            if (_pbarView != null && _pbarView.EditBox != null)
+            {
+                UnityEngine.Object.Destroy(_pbarView.EditBox.gameObject);
+                _pbarView.EditBox = null;
+                _pbarView.ResizeHandle = null;
+            }
+
             _comboSettings = null;
             _comboView = null;
             _hasComboBackup = false;
             _judgeSettings = null;
             _judgeView = null;
             _hasJudgeBackup = false;
+            _pbarSettings = null;
+            _pbarView = null;
+            _hasPbarBackup = false;
 
             if (_overlayObject != null)
             {
@@ -253,7 +296,41 @@ namespace BetterAdofai.Modules.Display
                 _overlayObject.transform.SetAsFirstSibling();
                 AttachComboEditBox();
                 AttachJudgeEditBox();
+                AttachPbarEditBox();
             }
+        }
+
+        public void AttachPbarEditBox()
+        {
+            if (_pbarView == null || _pbarSettings == null || !_pbarSettings.Enabled || _pbarSettings.FullWidth ||
+                _pbarView.RootRect == null || _pbarView.EditBox != null)
+            {
+                return;
+            }
+
+            EnsureSprites();
+
+            Image boxImg = CreatePanel(_pbarView.RootRect, "EditBox", BoxNormalColor, sprite: _roundedFrameSprite);
+            boxImg.transform.SetAsFirstSibling();
+
+            RectTransform boxRect = boxImg.rectTransform;
+            Vector2 anchor = new Vector2(0.5f, 1f);
+            boxRect.anchorMin = anchor;
+            boxRect.anchorMax = anchor;
+            boxRect.pivot = anchor;
+            boxRect.anchoredPosition = new Vector2(0f, 8f);
+            boxRect.sizeDelta = _pbarView.GetEditHitSize();
+
+            Image handleImg = CreatePanel(boxRect, "ResizeHandle", HandleNormalColor, sprite: _roundedFillSprite);
+            RectTransform handleRect = handleImg.rectTransform;
+            handleRect.anchorMin = new Vector2(1f, 0f);
+            handleRect.anchorMax = new Vector2(1f, 0f);
+            handleRect.pivot = new Vector2(1f, 0f);
+            handleRect.anchoredPosition = new Vector2(-2f, 2f);
+            handleRect.sizeDelta = new Vector2(16f, 16f);
+
+            _pbarView.EditBox = boxImg;
+            _pbarView.ResizeHandle = handleImg;
         }
 
         public void AttachJudgeEditBox()
@@ -392,6 +469,11 @@ namespace BetterAdofai.Modules.Display
                 _judgeView.EditBox.rectTransform.sizeDelta = _judgeView.GetEditHitSize();
             }
 
+            if (IsPbarEditable())
+            {
+                _pbarView.EditBox.rectTransform.sizeDelta = _pbarView.GetEditHitSize();
+            }
+
             Vector2 screenPos = Input.mousePosition;
 
             UpdateToolbarHover(screenPos);
@@ -427,7 +509,7 @@ namespace BetterAdofai.Modules.Display
 
         private bool HasActiveDrag()
         {
-            return _draggingView != null || _draggingCombo || _draggingJudge;
+            return _draggingView != null || _draggingCombo || _draggingJudge || _draggingPbar;
         }
 
         private bool IsComboEditable()
@@ -442,6 +524,13 @@ namespace BetterAdofai.Modules.Display
             return _judgeSettings != null && _judgeSettings.Enabled &&
                    _judgeView != null && _judgeView.RootObject != null &&
                    _judgeView.RootObject.activeSelf && _judgeView.EditBox != null;
+        }
+
+        private bool IsPbarEditable()
+        {
+            return _pbarSettings != null && _pbarSettings.Enabled && !_pbarSettings.FullWidth &&
+                   _pbarView != null && _pbarView.RootObject != null &&
+                   _pbarView.RootObject.activeSelf && _pbarView.EditBox != null;
         }
 
         private void HandleScrollResize(List<DisplayView> views, Vector2 screenPos)
@@ -467,6 +556,15 @@ namespace BetterAdofai.Modules.Display
                 _judgeView.ApplyLiveFontSize(_judgeSettings, _judgeSettings.FontSize + (scrollY > 0f ? 2 : -2));
                 _judgeView.EditBox.rectTransform.sizeDelta = _judgeView.GetEditHitSize();
                 SetStatus(Loc.F("display.edit_resizing", Loc.T("display.subtab.judgement"), _judgeSettings.FontSize));
+                return;
+            }
+
+            if (IsPbarEditable() &&
+                RectTransformUtility.RectangleContainsScreenPoint(_pbarView.EditBox.rectTransform, screenPos, null))
+            {
+                _pbarView.ApplyLiveSize(_pbarSettings, _pbarSettings.Width, _pbarSettings.Height + (scrollY > 0f ? 1f : -1f));
+                _pbarView.EditBox.rectTransform.sizeDelta = _pbarView.GetEditHitSize();
+                SetStatus(Loc.F("display.edit_resizing", Loc.T("display.subtab.progress_bar"), Mathf.RoundToInt(_pbarSettings.Height)));
                 return;
             }
 
@@ -539,6 +637,32 @@ namespace BetterAdofai.Modules.Display
                 }
             }
 
+            if (IsPbarEditable())
+            {
+                if (_pbarView.ResizeHandle != null &&
+                    RectTransformUtility.RectangleContainsScreenPoint(_pbarView.ResizeHandle.rectTransform, screenPos, null))
+                {
+                    _draggingPbar = true;
+                    _isResizing = true;
+                    RectTransformUtility.ScreenPointToLocalPointInRectangle(overlayRoot, screenPos, null, out _dragStartLocalMouse);
+                    _dragStartPbarWidth = _pbarSettings.Width;
+                    _dragStartPbarHeight = _pbarSettings.Height;
+                    _pbarView.ResizeHandle.color = HandleActiveColor;
+                    _pbarView.EditBox.color = BoxResizeColor;
+                    return;
+                }
+
+                if (RectTransformUtility.RectangleContainsScreenPoint(_pbarView.EditBox.rectTransform, screenPos, null))
+                {
+                    _draggingPbar = true;
+                    _isResizing = false;
+                    RectTransformUtility.ScreenPointToLocalPointInRectangle(overlayRoot, screenPos, null, out _dragStartLocalMouse);
+                    _dragStartOffset = new Vector2(_pbarSettings.OffsetX, _pbarSettings.OffsetY);
+                    _pbarView.EditBox.color = BoxDragColor;
+                    return;
+                }
+            }
+
             for (int i = views.Count - 1; i >= 0; i--)
             {
                 var view = views[i];
@@ -600,6 +724,7 @@ namespace BetterAdofai.Modules.Display
                         movingView: null,
                         movingCombo: true,
                         movingJudge: false,
+                        movingPbar: false,
                         candidateOffset: comboOffset,
                         anchor: new Vector2(0.5f, 1f),
                         size: _comboView.GetEditHitSize(),
@@ -643,6 +768,7 @@ namespace BetterAdofai.Modules.Display
                         movingView: null,
                         movingCombo: false,
                         movingJudge: true,
+                        movingPbar: false,
                         candidateOffset: judgeOffset,
                         anchor: new Vector2(0.5f, 0f),
                         size: _judgeView.GetEditHitSize(),
@@ -659,6 +785,51 @@ namespace BetterAdofai.Modules.Display
                 _judgeSettings.OffsetY = Mathf.Round(judgeOffset.y);
                 _judgeView.RootRect.anchoredPosition = new Vector2(_judgeSettings.OffsetX, _judgeSettings.OffsetY);
                 SetStatus(Loc.F("display.edit_moving", Loc.T("display.subtab.judgement"), _judgeSettings.OffsetX, _judgeSettings.OffsetY));
+                return;
+            }
+
+            if (_draggingPbar && _pbarSettings != null && _pbarView != null)
+            {
+                if (_isResizing)
+                {
+                    float nextW = _dragStartPbarWidth + delta.x * 2f;
+                    float nextH = _dragStartPbarHeight - delta.y * 0.25f;
+                    _pbarView.ApplyLiveSize(_pbarSettings, nextW, nextH);
+                    if (_pbarView.EditBox != null)
+                    {
+                        _pbarView.EditBox.rectTransform.sizeDelta = _pbarView.GetEditHitSize();
+                    }
+                    SetStatus(Loc.F("display.edit_resizing", Loc.T("display.subtab.progress_bar"), Mathf.RoundToInt(_pbarSettings.Width)));
+                    return;
+                }
+
+                Vector2 pbarOffset = _dragStartOffset + delta;
+                bool noSnap = Input.GetKey(KeyCode.LeftAlt) || Input.GetKey(KeyCode.RightAlt);
+                if (!noSnap)
+                {
+                    pbarOffset = ApplyAlignmentSnapForBounds(
+                        overlayRoot,
+                        views,
+                        movingView: null,
+                        movingCombo: false,
+                        movingJudge: false,
+                        movingPbar: true,
+                        candidateOffset: pbarOffset,
+                        anchor: new Vector2(0.5f, 1f),
+                        size: _pbarView.GetEditHitSize(),
+                        out float? sx,
+                        out float? sy);
+                    UpdateSnapGuideLines(sx, sy);
+                }
+                else
+                {
+                    UpdateSnapGuideLines(null, null);
+                }
+
+                _pbarSettings.OffsetX = Mathf.Round(pbarOffset.x);
+                _pbarSettings.OffsetY = Mathf.Min(0f, Mathf.Round(pbarOffset.y));
+                _pbarView.RootRect.anchoredPosition = new Vector2(_pbarSettings.OffsetX, _pbarSettings.OffsetY);
+                SetStatus(Loc.F("display.edit_moving", Loc.T("display.subtab.progress_bar"), _pbarSettings.OffsetX, _pbarSettings.OffsetY));
                 return;
             }
 
@@ -680,6 +851,7 @@ namespace BetterAdofai.Modules.Display
                     movingView: _draggingView,
                     movingCombo: false,
                     movingJudge: false,
+                    movingPbar: false,
                     candidateOffset: newOffset,
                     anchor: DisplayModule.GetAnchorVector(_draggingView.Item.Anchor),
                     size: GetViewHitSize(_draggingView),
@@ -718,10 +890,17 @@ namespace BetterAdofai.Modules.Display
                 if (_judgeView.ResizeHandle != null) _judgeView.ResizeHandle.color = HandleNormalColor;
             }
 
+            if (_draggingPbar && _pbarView != null)
+            {
+                if (_pbarView.EditBox != null) _pbarView.EditBox.color = BoxNormalColor;
+                if (_pbarView.ResizeHandle != null) _pbarView.ResizeHandle.color = HandleNormalColor;
+            }
+
             UpdateSnapGuideLines(null, null);
             _draggingView = null;
             _draggingCombo = false;
             _draggingJudge = false;
+            _draggingPbar = false;
             _isResizing = false;
             SetStatus(Loc.T("display.edit_hint"));
         }
@@ -846,6 +1025,7 @@ namespace BetterAdofai.Modules.Display
             DisplayView movingView,
             bool movingCombo,
             bool movingJudge,
+            bool movingPbar,
             Vector2 candidateOffset,
             Vector2 anchor,
             Vector2 size,
@@ -902,6 +1082,16 @@ namespace BetterAdofai.Modules.Display
                     _judgeView.GetEditHitSize(),
                     new Vector2(_judgeSettings.OffsetX, _judgeSettings.OffsetY));
                 CheckSnapRect(movingXs, movingYs, judgeRect, ref bestDx, ref bestDy, ref snappedX, ref snappedY);
+            }
+
+            if (!movingPbar && IsPbarEditable())
+            {
+                Rect pbarRect = ComputeLocalBounds(
+                    overlayRoot,
+                    new Vector2(0.5f, 1f),
+                    _pbarView.GetEditHitSize(),
+                    new Vector2(_pbarSettings.OffsetX, _pbarSettings.OffsetY));
+                CheckSnapRect(movingXs, movingYs, pbarRect, ref bestDx, ref bestDy, ref snappedX, ref snappedY);
             }
 
             if (snappedX.HasValue)

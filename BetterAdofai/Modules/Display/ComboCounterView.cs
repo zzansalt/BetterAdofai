@@ -299,19 +299,79 @@ namespace BetterAdofai.Modules.Display
 
         internal static Color EvaluateGradientColor(ComboCounterSettings settings, float t)
         {
-            Color start = ParseHex(settings != null ? settings.StartColorHex : null, Color.white);
+            Color fallback = ParseHex(settings != null ? settings.StartColorHex : null, Color.white);
             if (settings == null || !settings.GradientEnabled)
             {
-                return start;
+                return fallback;
             }
 
-            Color mid = ParseHex(settings.MidColorHex, new Color(0.345f, 0.651f, 1f, 1f));
-            Color end = ParseHex(settings.EndColorHex, new Color(0.941f, 0.392f, 0.286f, 1f));
+            var stops = settings.GradientStops;
+            if (stops == null || stops.Count == 0)
+            {
+                Color mid = ParseHex(settings.MidColorHex, new Color(0.345f, 0.651f, 1f, 1f));
+                Color end = ParseHex(settings.EndColorHex, new Color(0.941f, 0.392f, 0.286f, 1f));
+                float clamped01 = Mathf.Clamp01(t);
+                return clamped01 <= 0.5f
+                    ? Color.Lerp(fallback, mid, clamped01 * 2f)
+                    : Color.Lerp(mid, end, (clamped01 - 0.5f) * 2f);
+            }
 
-            float clamped = Mathf.Clamp01(t);
-            return clamped <= 0.5f
-                ? Color.Lerp(start, mid, clamped * 2f)
-                : Color.Lerp(mid, end, (clamped - 0.5f) * 2f);
+            if (stops.Count == 1)
+            {
+                return ParseHex(stops[0].ColorHex, fallback);
+            }
+
+            float pct = Mathf.Clamp01(t) * 100f;
+            float lowPct = -1f;
+            int lowIdx = -1;
+            float highPct = 101f;
+            int highIdx = -1;
+            float minPct = float.MaxValue;
+            int minIdx = 0;
+            float maxPct = float.MinValue;
+            int maxIdx = 0;
+
+            for (int i = 0; i < stops.Count; i++)
+            {
+                var stop = stops[i];
+                if (stop == null) continue;
+                float p = Mathf.Clamp(stop.Percent, 0f, 100f);
+
+                if (p < minPct) { minPct = p; minIdx = i; }
+                if (p > maxPct) { maxPct = p; maxIdx = i; }
+
+                if (p <= pct && p >= lowPct)
+                {
+                    lowPct = p;
+                    lowIdx = i;
+                }
+
+                if (p >= pct && p <= highPct)
+                {
+                    highPct = p;
+                    highIdx = i;
+                }
+            }
+
+            if (lowIdx < 0)
+            {
+                return ParseHex(stops[minIdx].ColorHex, fallback);
+            }
+
+            if (highIdx < 0)
+            {
+                return ParseHex(stops[maxIdx].ColorHex, fallback);
+            }
+
+            Color lowColor = ParseHex(stops[lowIdx].ColorHex, fallback);
+            if (lowIdx == highIdx || Mathf.Approximately(lowPct, highPct))
+            {
+                return lowColor;
+            }
+
+            Color highColor = ParseHex(stops[highIdx].ColorHex, fallback);
+            float segT = Mathf.Clamp01((pct - lowPct) / (highPct - lowPct));
+            return Color.Lerp(lowColor, highColor, segT);
         }
 
         private void ApplyLayoutSizes(int fontSize, bool showLabel)

@@ -439,7 +439,7 @@ namespace BetterAdofai.Modules.Display
 
             GUILayout.Space(4f);
             GUILayout.BeginHorizontal();
-            GUILayout.Label(Loc.T("display.item.outline"), theme.RowName, GUILayout.Width(labelWidth));
+            GUILayout.Label(Loc.T("display.item.outline"), theme.FieldLabel, GUILayout.Width(labelWidth));
             bool outline = ui.Pill(jc.Outline);
             if (outline != jc.Outline)
             {
@@ -448,7 +448,7 @@ namespace BetterAdofai.Modules.Display
             }
 
             GUILayout.Space(12f);
-            GUILayout.Label(Loc.T("display.item.shadow"), theme.RowName, GUILayout.ExpandWidth(false));
+            GUILayout.Label(Loc.T("display.item.shadow"), theme.FieldLabel, GUILayout.ExpandWidth(false));
             bool shadow = ui.Pill(jc.Shadow);
             if (shadow != jc.Shadow)
             {
@@ -545,67 +545,104 @@ namespace BetterAdofai.Modules.Display
 
             if (cc.GradientEnabled)
             {
+                cc.EnsureGradientStops();
                 DrawComboGradientPreview(theme, cc);
                 GUILayout.Space(6f);
 
+                int removeStopIndex = -1;
+                for (int s = 0; s < cc.GradientStops.Count; s++)
+                {
+                    var stop = cc.GradientStops[s];
+                    string pctKey = "cc_stop_pct_" + s;
+                    string pctControl = "BA_StopPct_" + s;
+                    bool pctFocused = string.Equals(GUI.GetNameOfFocusedControl(), pctControl, StringComparison.Ordinal);
+                    if (!_floatInputBuffers.TryGetValue(pctKey, out string pctText) || !pctFocused)
+                    {
+                        pctText = Mathf.RoundToInt(stop.Percent).ToString();
+                        _floatInputBuffers[pctKey] = pctText;
+                    }
+
+                    string stopPickerId = "combo_stop_" + s;
+                    GUILayout.BeginHorizontal();
+                    GUI.SetNextControlName(pctControl);
+                    string nextPctText = GUILayout.TextField(pctText, theme.InputField, GUILayout.Width(52f));
+                    if (nextPctText != pctText)
+                    {
+                        _floatInputBuffers[pctKey] = nextPctText;
+                        if (float.TryParse(nextPctText, out float parsedPct))
+                        {
+                            stop.Percent = Mathf.Clamp(parsedPct, 0f, 100f);
+                        }
+                    }
+
+                    GUILayout.Label("%", theme.InlineLabel, GUILayout.Width(18f));
+                    GUILayout.Space(6f);
+
+                    if (ui.ColorSwatch(ParseColor(stop.ColorHex), 18f, clickable: true))
+                    {
+                        ui.ColorPicker.Toggle(stopPickerId, stop.ColorHex);
+                    }
+                    GUILayout.Space(6f);
+
+                    string nextStopHex = GUILayout.TextField(stop.ColorHex ?? "#FFFFFF", theme.InputField, GUILayout.Width(86f));
+                    if (nextStopHex != stop.ColorHex)
+                    {
+                        stop.ColorHex = nextStopHex;
+                    }
+
+                    GUILayout.Space(6f);
+                    GUI.enabled = cc.GradientStops.Count > 2;
+                    if (GUILayout.Button("×", theme.SmallButton, GUILayout.MinWidth(28f)))
+                    {
+                        removeStopIndex = s;
+                    }
+                    GUI.enabled = true;
+
+                    GUILayout.FlexibleSpace();
+                    GUILayout.EndHorizontal();
+
+                    string pickedStop = stop.ColorHex;
+                    if (ui.ColorPicker.DrawIfOpen(stopPickerId, theme, ref pickedStop))
+                    {
+                        stop.ColorHex = pickedStop;
+                    }
+                }
+
+                if (removeStopIndex >= 0 && cc.GradientStops.Count > 2)
+                {
+                    cc.GradientStops.RemoveAt(removeStopIndex);
+                    _floatInputBuffers.Clear();
+                    ui.ColorPicker.Close();
+                }
+
+                GUILayout.Space(6f);
                 GUILayout.BeginHorizontal();
-                GUILayout.Label("0%", theme.RowDesc, GUILayout.ExpandWidth(false));
-                if (ui.ColorSwatch(ParseColor(cc.StartColorHex), 18f, clickable: true))
+                GUI.enabled = cc.GradientStops.Count < ComboCounterSettings.MaxGradientStops;
+                if (GUILayout.Button(Loc.T("display.combo.add_stop"), theme.SmallButton))
                 {
-                    ui.ColorPicker.Toggle("combo_start", cc.StartColorHex);
+                    AddComboGradientStop(cc);
+                    _floatInputBuffers.Clear();
+                    ui.ColorPicker.Close();
                 }
-                string startHex = GUILayout.TextField(cc.StartColorHex ?? "#FFFFFF", theme.InputField, GUILayout.Width(80f));
-                if (startHex != cc.StartColorHex) cc.StartColorHex = startHex;
+                GUI.enabled = true;
 
-                GUILayout.Space(8f);
-                GUILayout.Label("50%", theme.RowDesc, GUILayout.ExpandWidth(false));
-                if (ui.ColorSwatch(ParseColor(cc.MidColorHex), 18f, clickable: true))
-                {
-                    ui.ColorPicker.Toggle("combo_mid", cc.MidColorHex);
-                }
-                string midHex = GUILayout.TextField(cc.MidColorHex ?? "#58A6FF", theme.InputField, GUILayout.Width(80f));
-                if (midHex != cc.MidColorHex) cc.MidColorHex = midHex;
-
-                GUILayout.Space(8f);
-                GUILayout.Label("100%", theme.RowDesc, GUILayout.ExpandWidth(false));
-                if (ui.ColorSwatch(ParseColor(cc.EndColorHex), 18f, clickable: true))
-                {
-                    ui.ColorPicker.Toggle("combo_end", cc.EndColorHex);
-                }
-                string endHex = GUILayout.TextField(cc.EndColorHex ?? "#F06449", theme.InputField, GUILayout.Width(80f));
-                if (endHex != cc.EndColorHex) cc.EndColorHex = endHex;
-
-                GUILayout.FlexibleSpace();
-                GUILayout.EndHorizontal();
-
-                string pickedStart = cc.StartColorHex;
-                if (ui.ColorPicker.DrawIfOpen("combo_start", theme, ref pickedStart)) cc.StartColorHex = pickedStart;
-                string pickedMid = cc.MidColorHex;
-                if (ui.ColorPicker.DrawIfOpen("combo_mid", theme, ref pickedMid)) cc.MidColorHex = pickedMid;
-                string pickedEnd = cc.EndColorHex;
-                if (ui.ColorPicker.DrawIfOpen("combo_end", theme, ref pickedEnd)) cc.EndColorHex = pickedEnd;
-
-                GUILayout.Space(4f);
-                GUILayout.BeginHorizontal();
+                GUILayout.Space(6f);
                 if (GUILayout.Button(Loc.T("display.combo.preset_fire_ice"), theme.SmallButton))
                 {
-                    cc.StartColorHex = "#FFFFFF";
-                    cc.MidColorHex = "#58A6FF";
-                    cc.EndColorHex = "#F06449";
+                    cc.SetGradientPreset("#FFFFFF", "#58A6FF", "#F06449");
+                    _floatInputBuffers.Clear();
                     ui.ColorPicker.Close();
                 }
                 if (GUILayout.Button(Loc.T("display.combo.preset_gold"), theme.SmallButton))
                 {
-                    cc.StartColorHex = "#FFFFFF";
-                    cc.MidColorHex = "#F5C451";
-                    cc.EndColorHex = "#FF6B4A";
+                    cc.SetGradientPreset("#FFFFFF", "#F5C451", "#FF6B4A");
+                    _floatInputBuffers.Clear();
                     ui.ColorPicker.Close();
                 }
                 if (GUILayout.Button(Loc.T("display.combo.preset_mint"), theme.SmallButton))
                 {
-                    cc.StartColorHex = "#E8FFF5";
-                    cc.MidColorHex = "#4CC38A";
-                    cc.EndColorHex = "#58A6FF";
+                    cc.SetGradientPreset("#E8FFF5", "#4CC38A", "#58A6FF");
+                    _floatInputBuffers.Clear();
                     ui.ColorPicker.Close();
                 }
                 GUILayout.FlexibleSpace();
@@ -614,12 +651,12 @@ namespace BetterAdofai.Modules.Display
             else
             {
                 GUILayout.BeginHorizontal();
-                GUILayout.Label(Loc.T("display.item.color"), theme.RowName, GUILayout.Width(labelWidth));
+                GUILayout.Label(Loc.T("display.item.color"), theme.FieldLabel, GUILayout.Width(labelWidth));
                 if (ui.ColorSwatch(ParseColor(cc.StartColorHex), 20f, clickable: true))
                 {
                     ui.ColorPicker.Toggle("combo_solid", cc.StartColorHex);
                 }
-                GUILayout.Space(4f);
+                GUILayout.Space(6f);
                 string solidHex = GUILayout.TextField(cc.StartColorHex ?? "#FFFFFF", theme.InputField, GUILayout.Width(96f));
                 if (solidHex != cc.StartColorHex) cc.StartColorHex = solidHex;
                 GUILayout.FlexibleSpace();
@@ -656,7 +693,7 @@ namespace BetterAdofai.Modules.Display
 
             GUILayout.Space(4f);
             GUILayout.BeginHorizontal();
-            GUILayout.Label(Loc.T("display.item.outline"), theme.RowName, GUILayout.Width(labelWidth));
+            GUILayout.Label(Loc.T("display.item.outline"), theme.FieldLabel, GUILayout.Width(labelWidth));
             bool outline = ui.Pill(cc.Outline);
             if (outline != cc.Outline)
             {
@@ -665,7 +702,7 @@ namespace BetterAdofai.Modules.Display
             }
 
             GUILayout.Space(12f);
-            GUILayout.Label(Loc.T("display.item.shadow"), theme.RowName, GUILayout.ExpandWidth(false));
+            GUILayout.Label(Loc.T("display.item.shadow"), theme.FieldLabel, GUILayout.ExpandWidth(false));
             bool shadow = ui.Pill(cc.Shadow);
             if (shadow != cc.Shadow)
             {
@@ -679,9 +716,53 @@ namespace BetterAdofai.Modules.Display
             {
                 cc.ResetDefaults();
                 _floatInputBuffers.Clear();
+                ui.ColorPicker.Close();
                 _viewsDirty = true;
             }
             GUILayout.EndHorizontal();
+        }
+
+        private static void AddComboGradientStop(ComboCounterSettings cc)
+        {
+            cc.EnsureGradientStops();
+            var sorted = new List<float>(cc.GradientStops.Count);
+            for (int i = 0; i < cc.GradientStops.Count; i++)
+            {
+                sorted.Add(Mathf.Clamp(cc.GradientStops[i].Percent, 0f, 100f));
+            }
+            sorted.Sort();
+
+            // 기존 구간 중 가장 넓은 간격의 중앙에 새 정지점을 추가합니다.
+            float bestMid = 50f;
+            float bestGap = -1f;
+
+            if (sorted[0] > 0f && sorted[0] > bestGap)
+            {
+                bestGap = sorted[0];
+                bestMid = sorted[0] * 0.5f;
+            }
+
+            for (int i = 0; i < sorted.Count - 1; i++)
+            {
+                float gap = sorted[i + 1] - sorted[i];
+                if (gap > bestGap)
+                {
+                    bestGap = gap;
+                    bestMid = (sorted[i] + sorted[i + 1]) * 0.5f;
+                }
+            }
+
+            float tailGap = 100f - sorted[sorted.Count - 1];
+            if (tailGap > bestGap)
+            {
+                bestMid = sorted[sorted.Count - 1] + tailGap * 0.5f;
+            }
+
+            float roundedPct = Mathf.Round(bestMid);
+            Color sampled = ComboCounterView.EvaluateGradientColor(cc, roundedPct * 0.01f);
+            string hex = "#" + ColorUtility.ToHtmlStringRGB(sampled);
+            cc.GradientStops.Add(new ComboGradientStop(roundedPct, hex));
+            cc.GradientStops.Sort((a, b) => a.Percent.CompareTo(b.Percent));
         }
 
         private void DrawProgressBarTab(SettingsWindow ui, SettingsTheme theme)
@@ -695,6 +776,25 @@ namespace BetterAdofai.Modules.Display
                 pb.Enabled = enabled;
                 _viewsDirty = true;
             }
+
+            GUILayout.Space(2f);
+            GUILayout.BeginHorizontal();
+            GUI.enabled = OverlayRoot != null && pb.Enabled && !pb.FullWidth;
+            if (GUILayout.Button(
+                _editor.IsEditing ? Loc.T("display.edit_pos_close") : Loc.T("display.edit_pos_open"),
+                theme.ButtonOn))
+            {
+                ToggleLayoutEditor();
+            }
+            GUI.enabled = true;
+            if (pb.FullWidth)
+            {
+                GUILayout.Space(8f);
+                GUILayout.Label(Loc.T("display.pbar.edit_hint_fullwidth"), theme.InlineLabel);
+            }
+            GUILayout.FlexibleSpace();
+            GUILayout.EndHorizontal();
+            GUILayout.Space(4f);
 
             ui.BeginRow(Loc.T("display.pbar.mode"), Loc.T("display.pbar.mode_desc"));
             if (GUILayout.Button(Loc.T("display.pbar.mode_tile"), pb.Mode == ProgressBarMode.Tile ? theme.SegOn : theme.SegOff))
@@ -721,6 +821,18 @@ namespace BetterAdofai.Modules.Display
                 _viewsDirty = true;
             }
 
+            bool showCp = pb.ShowCheckpointMarkers;
+            if (ui.ToggleRow(Loc.T("display.pbar.show_checkpoints"), Loc.T("display.pbar.show_checkpoints_desc"), ref showCp))
+            {
+                pb.ShowCheckpointMarkers = showCp;
+            }
+
+            bool showBest = pb.ShowBestMarker;
+            if (ui.ToggleRow(Loc.T("display.pbar.show_best"), Loc.T("display.pbar.show_best_desc"), ref showBest))
+            {
+                pb.ShowBestMarker = showBest;
+            }
+
             GUILayout.Box(GUIContent.none, theme.Divider, GUILayout.ExpandWidth(true));
             GUILayout.Label(Loc.T("display.combo.color_section"), theme.SectionLabel);
             GUILayout.Space(2f);
@@ -732,23 +844,25 @@ namespace BetterAdofai.Modules.Display
             }
 
             GUILayout.BeginHorizontal();
-            GUILayout.Label(Loc.T("display.pbar.fill_color"), theme.RowName, GUILayout.Width(labelWidth));
+            GUILayout.Label(Loc.T("display.pbar.fill_color"), theme.FieldLabel, GUILayout.Width(labelWidth));
             if (ui.ColorSwatch(ParseColor(pb.FillColorHex), 18f, clickable: true))
             {
                 ui.ColorPicker.Toggle("pbar_fill", pb.FillColorHex);
             }
+            GUILayout.Space(6f);
             string fillHex = GUILayout.TextField(pb.FillColorHex ?? "#58A6FF", theme.InputField, GUILayout.Width(84f));
             if (fillHex != pb.FillColorHex) pb.FillColorHex = fillHex;
 
             if (pb.GradientEnabled)
             {
-                GUILayout.Space(10f);
-                GUILayout.Label("→", theme.RowDesc, GUILayout.ExpandWidth(false));
-                GUILayout.Space(6f);
+                GUILayout.Space(8f);
+                GUILayout.Label("→", theme.InlineLabel, GUILayout.ExpandWidth(false));
+                GUILayout.Space(8f);
                 if (ui.ColorSwatch(ParseColor(pb.EndColorHex), 18f, clickable: true))
                 {
                     ui.ColorPicker.Toggle("pbar_end", pb.EndColorHex);
                 }
+                GUILayout.Space(6f);
                 string endHex = GUILayout.TextField(pb.EndColorHex ?? "#F06449", theme.InputField, GUILayout.Width(84f));
                 if (endHex != pb.EndColorHex) pb.EndColorHex = endHex;
             }
@@ -762,16 +876,18 @@ namespace BetterAdofai.Modules.Display
 
             GUILayout.Space(4f);
             GUILayout.BeginHorizontal();
-            GUILayout.Label(Loc.T("display.pbar.bg_color"), theme.RowName, GUILayout.Width(labelWidth));
+            GUILayout.Label(Loc.T("display.pbar.bg_color"), theme.FieldLabel, GUILayout.Width(labelWidth));
             if (ui.ColorSwatch(ParseColor(pb.BackgroundColorHex), 18f, clickable: true))
             {
                 ui.ColorPicker.Toggle("pbar_bg", pb.BackgroundColorHex);
             }
+            GUILayout.Space(6f);
             string bgHex = GUILayout.TextField(pb.BackgroundColorHex ?? "#14161D", theme.InputField, GUILayout.Width(84f));
             if (bgHex != pb.BackgroundColorHex) pb.BackgroundColorHex = bgHex;
 
             GUILayout.Space(12f);
-            GUILayout.Label(Loc.T("display.pbar.bg_alpha"), theme.RowDesc, GUILayout.ExpandWidth(false));
+            GUILayout.Label(Loc.T("display.pbar.bg_alpha"), theme.InlineLabel, GUILayout.ExpandWidth(false));
+            GUILayout.Space(6f);
             GUILayout.BeginVertical();
             GUILayout.Space(8f);
             float nextAlpha = GUILayout.HorizontalSlider(Mathf.Clamp01(pb.BackgroundAlpha), 0f, 1f, GUILayout.Width(100f));
@@ -837,7 +953,17 @@ namespace BetterAdofai.Modules.Display
 
         private void DrawComboGradientPreview(SettingsTheme theme, ComboCounterSettings cc)
         {
-            string key = (cc.StartColorHex ?? string.Empty) + "|" + (cc.MidColorHex ?? string.Empty) + "|" + (cc.EndColorHex ?? string.Empty);
+            var sb = new System.Text.StringBuilder(96);
+            if (cc.GradientStops != null)
+            {
+                for (int i = 0; i < cc.GradientStops.Count; i++)
+                {
+                    var st = cc.GradientStops[i];
+                    sb.Append(Mathf.RoundToInt(st.Percent * 10f)).Append(':').Append(st.ColorHex ?? string.Empty).Append('|');
+                }
+            }
+
+            string key = sb.ToString();
             if (_comboGradientTex == null || _comboGradientCacheKey != key)
             {
                 ReleaseComboGradientTexture();
@@ -1015,7 +1141,7 @@ namespace BetterAdofai.Modules.Display
 
             string tplControlName = "BA_ItemTpl_" + index;
             GUILayout.BeginHorizontal();
-            GUILayout.Label(Loc.T("display.item.template"), theme.RowName, GUILayout.Width(labelWidth));
+            GUILayout.Label(Loc.T("display.item.template"), theme.FieldLabel, GUILayout.Width(labelWidth));
             GUI.SetNextControlName(tplControlName);
             string template = GUILayout.TextField(item.Template ?? string.Empty, theme.InputField);
             GUILayout.EndHorizontal();
@@ -1039,7 +1165,7 @@ namespace BetterAdofai.Modules.Display
             // 특정 글씨만 색상을 입히는 부분 색상 도구
             string partialPickerId = $"item_{index}_partial";
             GUILayout.BeginHorizontal();
-            GUILayout.Label(Loc.T("display.item.partial_color"), theme.RowDesc, GUILayout.Width(labelWidth));
+            GUILayout.Label(Loc.T("display.item.partial_color"), theme.InlineLabel, GUILayout.Width(labelWidth));
             for (int c = 0; c < PartialColorSwatches.Length; c++)
             {
                 string swatchHex = PartialColorSwatches[c];
@@ -1051,12 +1177,12 @@ namespace BetterAdofai.Modules.Display
                 GUILayout.Space(4f);
             }
 
-            GUILayout.Space(2f);
+            GUILayout.Space(4f);
             if (ui.ColorSwatch(ParseColor(_partialColorHex), 18f, clickable: true))
             {
                 ui.ColorPicker.Toggle(partialPickerId, _partialColorHex);
             }
-            GUILayout.Space(4f);
+            GUILayout.Space(6f);
             string nextPartialHex = GUILayout.TextField(_partialColorHex ?? "#58A6FF", theme.InputField, GUILayout.Width(76f));
             if (nextPartialHex != _partialColorHex)
             {
@@ -1084,7 +1210,7 @@ namespace BetterAdofai.Modules.Display
             GUILayout.Space(4f);
 
             GUILayout.BeginHorizontal();
-            GUILayout.Label(Loc.T("display.item.anchor"), theme.RowName, GUILayout.Width(labelWidth));
+            GUILayout.Label(Loc.T("display.item.anchor"), theme.FieldLabel, GUILayout.Width(labelWidth));
             int anchorIdx = FindAnchorIndex(item.Anchor);
             if (GUILayout.Button(Loc.T(Anchors[anchorIdx].LabelKey), theme.Button, GUILayout.MinWidth(112f)))
             {
@@ -1117,12 +1243,12 @@ namespace BetterAdofai.Modules.Display
 
             string itemColorPickerId = $"item_{index}_color";
             GUILayout.BeginHorizontal();
-            GUILayout.Label(Loc.T("display.item.color"), theme.RowName, GUILayout.Width(labelWidth));
+            GUILayout.Label(Loc.T("display.item.color"), theme.FieldLabel, GUILayout.Width(labelWidth));
             if (ui.ColorSwatch(ParseColor(item.ColorHex), 20f, clickable: true))
             {
                 ui.ColorPicker.Toggle(itemColorPickerId, item.ColorHex);
             }
-            GUILayout.Space(4f);
+            GUILayout.Space(6f);
             string hex = GUILayout.TextField(item.ColorHex ?? "#FFFFFF", theme.InputField, GUILayout.Width(96f));
             if (hex != item.ColorHex)
             {
@@ -1131,7 +1257,7 @@ namespace BetterAdofai.Modules.Display
             }
 
             GUILayout.Space(12f);
-            GUILayout.Label(Loc.T("display.item.outline"), theme.RowName, GUILayout.ExpandWidth(false));
+            GUILayout.Label(Loc.T("display.item.outline"), theme.FieldLabel, GUILayout.ExpandWidth(false));
             bool outline = ui.Pill(item.Outline);
             if (outline != item.Outline)
             {
@@ -1140,7 +1266,7 @@ namespace BetterAdofai.Modules.Display
             }
 
             GUILayout.Space(12f);
-            GUILayout.Label(Loc.T("display.item.shadow"), theme.RowName, GUILayout.ExpandWidth(false));
+            GUILayout.Label(Loc.T("display.item.shadow"), theme.FieldLabel, GUILayout.ExpandWidth(false));
             bool shadow = ui.Pill(item.Shadow);
             if (shadow != item.Shadow)
             {
@@ -1174,7 +1300,9 @@ namespace BetterAdofai.Modules.Display
                     Settings.ComboCounter,
                     _comboCounter,
                     Settings.JudgementCounter,
-                    _judgementCounter);
+                    _judgementCounter,
+                    Settings.ProgressBar,
+                    _progressBar);
             }
         }
 
@@ -1218,12 +1346,12 @@ namespace BetterAdofai.Modules.Display
         private static int DrawFontSizeSlider(SettingsTheme theme, string label, int value, int min, int max, float labelWidth)
         {
             GUILayout.BeginHorizontal();
-            GUILayout.Label(label, theme.RowName, GUILayout.Width(labelWidth));
+            GUILayout.Label(label, theme.FieldLabel, GUILayout.Width(labelWidth));
             GUILayout.BeginVertical();
             GUILayout.Space(8f);
             int nextSize = Mathf.RoundToInt(GUILayout.HorizontalSlider(value, min, max, GUILayout.Width(180f)));
             GUILayout.EndVertical();
-            GUILayout.Label(nextSize + "px", theme.Value, GUILayout.Width(48f));
+            GUILayout.Label(nextSize + "px", theme.Value, GUILayout.Width(48f), GUILayout.Height(theme.ControlRowHeight));
             GUILayout.FlexibleSpace();
             GUILayout.EndHorizontal();
             return nextSize;
@@ -1232,7 +1360,7 @@ namespace BetterAdofai.Modules.Display
         private static string DrawTextField(SettingsTheme theme, string label, string value, float labelWidth)
         {
             GUILayout.BeginHorizontal();
-            GUILayout.Label(label, theme.RowName, GUILayout.Width(labelWidth));
+            GUILayout.Label(label, theme.FieldLabel, GUILayout.Width(labelWidth));
             string result = GUILayout.TextField(value ?? string.Empty, theme.InputField);
             GUILayout.EndHorizontal();
             return result;
@@ -1250,7 +1378,7 @@ namespace BetterAdofai.Modules.Display
             }
 
             GUILayout.BeginHorizontal();
-            GUILayout.Label(label, theme.RowName, GUILayout.Width(labelWidth));
+            GUILayout.Label(label, theme.FieldLabel, GUILayout.Width(labelWidth));
             GUILayout.BeginVertical();
             GUILayout.Space(8f);
             float slider = GUILayout.HorizontalSlider(Mathf.Clamp(value, min, max), min, max, GUILayout.Width(180f));
