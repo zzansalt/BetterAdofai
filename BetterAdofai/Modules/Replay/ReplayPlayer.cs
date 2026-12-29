@@ -1764,9 +1764,10 @@ namespace BetterAdofai.Modules.Replay
                         {
                             for (int i = 0; i < planets.Count; i++)
                             {
-                                if (planets[i] != null)
+                                if (planets[i] != null && planets[i].dead)
                                 {
                                     planets[i].dead = false;
+                                    planets[i].planetRenderer?.Revive();
                                 }
                             }
                         }
@@ -2596,6 +2597,13 @@ namespace BetterAdofai.Modules.Replay
             }
         }
 
+        internal static float ComputeFloorPlanetRadius(float tileSize, float floorRadiusScale)
+        {
+            float baseTileSize = tileSize > 0.01f ? tileSize : 1f;
+            float scale = floorRadiusScale > 0.001f ? floorRadiusScale : 1f;
+            return baseTileSize * scale;
+        }
+
         private static void ResetAllPlanetsVisualState()
         {
             try
@@ -2605,6 +2613,10 @@ namespace BetterAdofai.Modules.Replay
                 {
                     return;
                 }
+
+                float defaultRadius = ComputeFloorPlanetRadius(
+                    scrController.instance != null ? scrController.instance.tileSize : 1f,
+                    1f);
 
                 foreach (scrPlayer p in pm)
                 {
@@ -2619,8 +2631,15 @@ namespace BetterAdofai.Modules.Replay
                         planet.scaleTween?.Kill(false);
                         planet.scaleTween = null;
                         planet.planetScale = 1f;
-                        planet.cosmeticRadius = 0f;
+                        // ADOFAI의 ScrubToFloorNumber는 radiusScale==1인 일반 타일에서 cosmeticRadius를 다시 설정하지 않으므로
+                        // 0으로 초기화하면 공전 반경이 0이 되어 두 공이 겹쳐 하나만 보이게 됩니다.
+                        planet.cosmeticRadius = defaultRadius;
                         planet.transform.localScale = Vector3.one;
+                        if (planet.dead)
+                        {
+                            planet.dead = false;
+                            planet.planetRenderer?.Revive();
+                        }
                         planet.planetRenderer?.ClearParticles();
                     }
                 }
@@ -3035,6 +3054,28 @@ namespace BetterAdofai.Modules.Replay
                 if (chosen == null)
                 {
                     return;
+                }
+
+                float targetRadius = ComputeFloorPlanetRadius(ctrl.tileSize, actualFloor.radiusScale);
+                var ps = chosen.planetarySystem;
+                if (ps != null && ps.allPlanets != null)
+                {
+                    for (int i = 0; i < ps.allPlanets.Count; i++)
+                    {
+                        var pl = ps.allPlanets[i];
+                        if (pl != null)
+                        {
+                            pl.cosmeticRadius = targetRadius;
+                        }
+                    }
+                }
+                else
+                {
+                    chosen.cosmeticRadius = targetRadius;
+                    if (chosen.other != null)
+                    {
+                        chosen.other.cosmeticRadius = targetRadius;
+                    }
                 }
 
                 Vector3 floorPos = actualFloor.transform.position;
