@@ -25,8 +25,9 @@ namespace BetterAdofai.Modules.Display
     {
         GreaterOrEqual = 0,
         Greater = 1,
-        LessOrEqual = 2,
-        Less = 3
+        Equal = 2,
+        LessOrEqual = 3,
+        Less = 4
     }
 
     public sealed class DisplayColorRule
@@ -35,15 +36,20 @@ namespace BetterAdofai.Modules.Display
         public DisplayConditionOp Operator { get; set; } = DisplayConditionOp.GreaterOrEqual;
         public float Threshold { get; set; } = 99f;
         public string ColorHex { get; set; } = "#4CC38A";
+        /// <summary>
+        /// 비어 있으면 항목 전체 색상을 변경하고, 문자열을 지정하면 템플릿에서 해당 부분만 조건부 색상을 적용합니다.
+        /// </summary>
+        public string TargetText { get; set; } = string.Empty;
 
         public DisplayColorRule() { }
 
-        public DisplayColorRule(DisplayConditionMetric metric, DisplayConditionOp op, float threshold, string colorHex)
+        public DisplayColorRule(DisplayConditionMetric metric, DisplayConditionOp op, float threshold, string colorHex, string targetText = "")
         {
             Metric = metric;
             Operator = op;
             Threshold = threshold;
             ColorHex = colorHex;
+            TargetText = targetText ?? string.Empty;
         }
 
         public static bool IsEventMetric(DisplayConditionMetric metric)

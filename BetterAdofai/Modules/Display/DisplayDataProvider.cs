@@ -93,8 +93,8 @@ namespace BetterAdofai.Modules.Display
         }
 
         /// <summary>
-        /// 항목의 조건부 색상 규칙을 위에서부터 평가해 첫 번째로 일치하는 규칙의 색상을 반환합니다.
-        /// 일치하는 규칙이 없으면 null을 반환합니다.
+        /// 항목의 전체 대상(TargetText가 비어 있는) 조건부 색상 규칙을 위에서부터 평가해
+        /// 첫 번째로 일치하는 규칙의 색상을 반환합니다. 일치하는 규칙이 없으면 null을 반환합니다.
         /// </summary>
         public string EvaluateColorRules(List<DisplayColorRule> rules)
         {
@@ -106,13 +106,131 @@ namespace BetterAdofai.Modules.Display
             for (int i = 0; i < rules.Count; i++)
             {
                 var rule = rules[i];
-                if (rule != null && IsRuleMatched(rule))
+                if (rule != null && string.IsNullOrEmpty(rule.TargetText) && IsRuleMatched(rule))
                 {
                     return rule.ColorHex;
                 }
             }
 
             return null;
+        }
+
+        /// <summary>
+        /// 특정 위치 텍스트(TargetText)를 지정한 조건부 색상 규칙을 템플릿에 주입한 뒤 포맷합니다.
+        /// 원본 템플릿을 좌→우 1회 스캔하므로 이미 삽입된 {#HEX} 태그를 덮어쓰지 않습니다.
+        /// </summary>
+        public string FormatWithRules(string template, List<DisplayColorRule> rules, bool applyRules)
+        {
+            if (string.IsNullOrEmpty(template))
+            {
+                return string.Empty;
+            }
+
+            if (!applyRules || !IsInGame || rules == null || rules.Count == 0)
+            {
+                return Format(template);
+            }
+
+            string effectiveTemplate = InjectTargetedRuleColors(template, rules);
+            return Format(effectiveTemplate);
+        }
+
+        internal string InjectTargetedRuleColors(string template, List<DisplayColorRule> rules)
+        {
+            if (string.IsNullOrEmpty(template) || rules == null || rules.Count == 0)
+            {
+                return template;
+            }
+
+            // 일치하는 부분 대상 규칙만 우선순위 순으로 수집 (동일 TargetText는 먼저 일치한 규칙 우선)
+            List<DisplayColorRule> activeTargeted = null;
+            for (int i = 0; i < rules.Count; i++)
+            {
+                var rule = rules[i];
+                if (rule == null || string.IsNullOrEmpty(rule.TargetText) || string.IsNullOrWhiteSpace(rule.ColorHex))
+                {
+                    continue;
+                }
+
+                string hex = rule.ColorHex.Trim();
+                if (!IsValidColorHexToken(hex) || !IsRuleMatched(rule))
+                {
+                    continue;
+                }
+
+                if (activeTargeted == null)
+                {
+                    activeTargeted = new List<DisplayColorRule>(4);
+                }
+
+                bool duplicateTarget = false;
+                for (int j = 0; j < activeTargeted.Count; j++)
+                {
+                    if (string.Equals(activeTargeted[j].TargetText, rule.TargetText, StringComparison.Ordinal))
+                    {
+                        duplicateTarget = true;
+                        break;
+                    }
+                }
+
+                if (!duplicateTarget)
+                {
+                    activeTargeted.Add(rule);
+                }
+            }
+
+            if (activeTargeted == null || activeTargeted.Count == 0)
+            {
+                return template;
+            }
+
+            var sb = new StringBuilder(template.Length + activeTargeted.Count * 14);
+            int idx = 0;
+            while (idx < template.Length)
+            {
+                // 기존 인라인 색상 태그({#...}, {/})는 건드리지 않고 그대로 통과시킵니다.
+                if (template[idx] == '{')
+                {
+                    int close = template.IndexOf('}', idx + 1);
+                    if (close > idx + 1)
+                    {
+                        string token = template.Substring(idx + 1, close - idx - 1).Trim();
+                        if (token == "/" || token.Equals("/color", StringComparison.OrdinalIgnoreCase) || IsValidColorHexToken(token))
+                        {
+                            sb.Append(template, idx, close - idx + 1);
+                            idx = close + 1;
+                            continue;
+                        }
+                    }
+                }
+
+                DisplayColorRule matched = null;
+                for (int r = 0; r < activeTargeted.Count; r++)
+                {
+                    string target = activeTargeted[r].TargetText;
+                    if (idx + target.Length <= template.Length &&
+                        string.Compare(template, idx, target, 0, target.Length, StringComparison.Ordinal) == 0)
+                    {
+                        matched = activeTargeted[r];
+                        break;
+                    }
+                }
+
+                if (matched != null)
+                {
+                    sb.Append('{').Append(matched.ColorHex.Trim()).Append('}')
+                      .Append(matched.TargetText)
+                      .Append("{/}");
+                    idx += matched.TargetText.Length;
+                }
+                else
+                {
+                    sb.Append(template[idx]);
+                    idx++;
+                }
+            }
+
+            return sb.ToString();
         }
 
         public bool IsRuleMatched(DisplayColorRule rule)
@@ -135,6 +253,7 @@ namespace BetterAdofai.Modules.Display
             {
                 case DisplayConditionOp.GreaterOrEqual: return val >= threshold - 0.0001d;
                 case DisplayConditionOp.Greater: return val > threshold + 0.0001d;
+                case DisplayConditionOp.Equal: return Math.Abs(Math.Round(val, 2) - Math.Round(threshold, 2)) < 0.0001d;
                 case DisplayConditionOp.LessOrEqual: return val <= threshold + 0.0001d;
                 case DisplayConditionOp.Less: return val < threshold - 0.0001d;
                 default: return false;

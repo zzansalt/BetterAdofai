@@ -135,6 +135,7 @@ namespace BetterAdofai.Modules.Display
         private bool _showPlaceholders;
         private string _partialColorHex = "#58A6FF";
         private string _openRuleMetricKey;
+        private string _openRuleTargetKey;
         private int _lastTemplateItemIndex = -1;
         private int _lastTemplateSelStart;
         private int _lastTemplateSelEnd;
@@ -212,7 +213,7 @@ namespace BetterAdofai.Modules.Display
                     continue;
                 }
 
-                string rendered = _data.Format(view.Item.Template);
+                string rendered = _data.FormatWithRules(view.Item.Template, view.Item.ColorRules, applyRules: !_editor.IsEditing);
                 if (view.LastText != rendered)
                 {
                     view.LastText = rendered;
@@ -359,6 +360,7 @@ namespace BetterAdofai.Modules.Display
                 _expandedIndices.Clear();
                 _expandedRuleIndices.Clear();
                 _openRuleMetricKey = null;
+                _openRuleTargetKey = null;
                 _floatInputBuffers.Clear();
                 _viewsDirty = true;
             }
@@ -1282,6 +1284,7 @@ namespace BetterAdofai.Modules.Display
                 _expandedIndices.Clear();
                 _expandedRuleIndices.Clear();
                 _openRuleMetricKey = null;
+                _openRuleTargetKey = null;
                 _floatInputBuffers.Clear();
                 _viewsDirty = true;
             }
@@ -1293,6 +1296,7 @@ namespace BetterAdofai.Modules.Display
                 _expandedIndices.Clear();
                 _expandedRuleIndices.Clear();
                 _openRuleMetricKey = null;
+                _openRuleTargetKey = null;
                 _floatInputBuffers.Clear();
                 _viewsDirty = true;
             }
@@ -1501,6 +1505,7 @@ namespace BetterAdofai.Modules.Display
                 ApplyRecommendedRulesForTemplate(item.Template, rules);
                 _floatInputBuffers.Clear();
                 _openRuleMetricKey = null;
+                _openRuleTargetKey = null;
                 ui.ColorPicker.Close();
             }
             GUILayout.FlexibleSpace();
@@ -1509,6 +1514,7 @@ namespace BetterAdofai.Modules.Display
                 rules.Clear();
                 _floatInputBuffers.Clear();
                 _openRuleMetricKey = null;
+                _openRuleTargetKey = null;
                 ui.ColorPicker.Close();
             }
             GUILayout.EndHorizontal();
@@ -1534,20 +1540,22 @@ namespace BetterAdofai.Modules.Display
                 string pickerId = $"item_{itemIndex}_rule_{r}";
                 bool isEvent = DisplayColorRule.IsEventMetric(rule.Metric);
                 bool metricOpen = string.Equals(_openRuleMetricKey, metricKey, StringComparison.Ordinal);
+                bool targetOpen = string.Equals(_openRuleTargetKey, metricKey, StringComparison.Ordinal);
 
                 GUILayout.BeginHorizontal();
 
-                if (GUILayout.Button(GetConditionMetricLabel(rule.Metric), metricOpen ? theme.SegOn : theme.SmallButton, GUILayout.Width(116f)))
+                if (GUILayout.Button(GetConditionMetricLabel(rule.Metric), metricOpen ? theme.SegOn : theme.SmallButton, GUILayout.Width(108f)))
                 {
                     _openRuleMetricKey = metricOpen ? null : metricKey;
+                    _openRuleTargetKey = null;
                 }
 
                 if (!isEvent)
                 {
                     GUILayout.Space(4f);
-                    if (GUILayout.Button(GetConditionOpSymbol(rule.Operator), theme.SmallButton, GUILayout.Width(34f)))
+                    if (GUILayout.Button(GetConditionOpSymbol(rule.Operator), theme.SmallButton, GUILayout.Width(32f)))
                     {
-                        rule.Operator = (DisplayConditionOp)(((int)rule.Operator + 1) % 4);
+                        rule.Operator = (DisplayConditionOp)(((int)rule.Operator + 1) % 5);
                     }
 
                     GUILayout.Space(4f);
@@ -1561,7 +1569,7 @@ namespace BetterAdofai.Modules.Display
                     }
 
                     GUI.SetNextControlName(thCtrl);
-                    string nextTh = GUILayout.TextField(thText, theme.InputField, GUILayout.Width(64f));
+                    string nextTh = GUILayout.TextField(thText, theme.InputField, GUILayout.Width(58f));
                     if (nextTh != thText)
                     {
                         _floatInputBuffers[thKey] = nextTh;
@@ -1572,6 +1580,16 @@ namespace BetterAdofai.Modules.Display
                     }
                 }
 
+                GUILayout.Space(4f);
+                string targetLabel = string.IsNullOrEmpty(rule.TargetText)
+                    ? Loc.T("display.rule.target_all")
+                    : TrimTargetLabel(rule.TargetText);
+                if (GUILayout.Button(targetLabel, targetOpen || !string.IsNullOrEmpty(rule.TargetText) ? theme.SegOn : theme.SmallButton, GUILayout.MaxWidth(96f)))
+                {
+                    _openRuleTargetKey = targetOpen ? null : metricKey;
+                    _openRuleMetricKey = null;
+                }
+
                 GUILayout.Space(6f);
                 if (ui.ColorSwatch(ParseColor(rule.ColorHex), 18f, clickable: true))
                 {
@@ -1579,7 +1597,7 @@ namespace BetterAdofai.Modules.Display
                 }
                 GUILayout.Space(4f);
 
-                string nextRuleHex = GUILayout.TextField(rule.ColorHex ?? "#FFFFFF", theme.InputField, GUILayout.Width(80f));
+                string nextRuleHex = GUILayout.TextField(rule.ColorHex ?? "#FFFFFF", theme.InputField, GUILayout.Width(76f));
                 if (nextRuleHex != rule.ColorHex)
                 {
                     rule.ColorHex = nextRuleHex;
@@ -1613,6 +1631,11 @@ namespace BetterAdofai.Modules.Display
                     DrawRuleMetricPickerGrid(theme, rule);
                 }
 
+                if (targetOpen)
+                {
+                    DrawRuleTargetPicker(theme, item.Template, rule);
+                }
+
                 string pickedRuleHex = rule.ColorHex;
                 if (ui.ColorPicker.DrawIfOpen(pickerId, theme, ref pickedRuleHex))
                 {
@@ -1625,6 +1648,7 @@ namespace BetterAdofai.Modules.Display
                 rules.RemoveAt(removeIdx);
                 _floatInputBuffers.Clear();
                 _openRuleMetricKey = null;
+                _openRuleTargetKey = null;
                 ui.ColorPicker.Close();
             }
             else if (moveFrom >= 0 && moveTo >= 0)
@@ -1634,10 +1658,96 @@ namespace BetterAdofai.Modules.Display
                 rules[moveTo] = moved;
                 _floatInputBuffers.Clear();
                 _openRuleMetricKey = null;
+                _openRuleTargetKey = null;
                 ui.ColorPicker.Close();
             }
 
             GUILayout.EndVertical();
+        }
+
+        private void DrawRuleTargetPicker(SettingsTheme theme, string template, DisplayColorRule rule)
+        {
+            var candidates = ExtractTargetCandidates(template);
+
+            GUILayout.BeginVertical(theme.ListContainer);
+            GUILayout.BeginHorizontal();
+            GUILayout.Label(Loc.T("display.rule.target_label"), theme.InlineLabel, GUILayout.ExpandWidth(false));
+            GUILayout.Space(6f);
+
+            bool isAll = string.IsNullOrEmpty(rule.TargetText);
+            if (GUILayout.Button(Loc.T("display.rule.target_all"), isAll ? theme.SegOn : theme.SmallButton))
+            {
+                rule.TargetText = string.Empty;
+                _openRuleTargetKey = null;
+            }
+
+            for (int i = 0; i < candidates.Count; i++)
+            {
+                string cand = candidates[i];
+                bool selected = string.Equals(rule.TargetText, cand, StringComparison.Ordinal);
+                GUILayout.Space(4f);
+                if (GUILayout.Button(cand, selected ? theme.SegOn : theme.SmallButton))
+                {
+                    rule.TargetText = cand;
+                    _openRuleTargetKey = null;
+                }
+            }
+            GUILayout.FlexibleSpace();
+            GUILayout.EndHorizontal();
+
+            GUILayout.Space(4f);
+            GUILayout.BeginHorizontal();
+            GUILayout.Label(Loc.T("display.rule.target_custom"), theme.InlineLabel, GUILayout.ExpandWidth(false));
+            GUILayout.Space(6f);
+            string nextTarget = GUILayout.TextField(rule.TargetText ?? string.Empty, theme.InputField, GUILayout.ExpandWidth(true));
+            if (nextTarget != rule.TargetText)
+            {
+                rule.TargetText = nextTarget;
+            }
+            GUILayout.Space(4f);
+            if (GUILayout.Button(Loc.T("common.close"), theme.SmallButton))
+            {
+                _openRuleTargetKey = null;
+            }
+            GUILayout.EndHorizontal();
+            GUILayout.EndVertical();
+        }
+
+        internal static List<string> ExtractTargetCandidates(string template)
+        {
+            var result = new List<string>(8);
+            string clean = DisplayDataProvider.StripColorTags(template);
+            if (string.IsNullOrWhiteSpace(clean))
+            {
+                return result;
+            }
+
+            string[] parts = clean.Split(new[] { ' ', '\t' }, StringSplitOptions.RemoveEmptyEntries);
+            for (int i = 0; i < parts.Length && result.Count < 8; i++)
+            {
+                string part = parts[i].Trim();
+                if (part.Length == 0 || (part.Length == 1 && !char.IsLetterOrDigit(part[0])))
+                {
+                    continue;
+                }
+
+                if (!result.Contains(part))
+                {
+                    result.Add(part);
+                }
+            }
+
+            return result;
+        }
+
+        private static string TrimTargetLabel(string text)
+        {
+            if (string.IsNullOrEmpty(text) || text.Length <= 11)
+            {
+                return text;
+            }
+
+            return text.Substring(0, 10) + "…";
         }
 
         private void DrawRuleMetricPickerGrid(SettingsTheme theme, DisplayColorRule rule)
@@ -1705,6 +1815,7 @@ namespace BetterAdofai.Modules.Display
             {
                 case DisplayConditionOp.GreaterOrEqual: return "≥";
                 case DisplayConditionOp.Greater: return ">";
+                case DisplayConditionOp.Equal: return "=";
                 case DisplayConditionOp.LessOrEqual: return "≤";
                 case DisplayConditionOp.Less: return "<";
                 default: return "≥";
