@@ -4,6 +4,56 @@ using UnityEngine;
 
 namespace BetterAdofai.Modules.Display
 {
+    public enum DisplayConditionMetric
+    {
+        Accuracy = 0,
+        XAccuracy = 1,
+        Progress = 2,
+        Kps = 3,
+        Tps = 4,
+        CurrentBpm = 5,
+        TileBpm = 6,
+        Fps = 7,
+        Combo = 8,
+        RemainingTiles = 9,
+        NewBest = 10,
+        Failed = 11,
+        Cleared = 12
+    }
+
+    public enum DisplayConditionOp
+    {
+        GreaterOrEqual = 0,
+        Greater = 1,
+        LessOrEqual = 2,
+        Less = 3
+    }
+
+    public sealed class DisplayColorRule
+    {
+        public DisplayConditionMetric Metric { get; set; } = DisplayConditionMetric.Accuracy;
+        public DisplayConditionOp Operator { get; set; } = DisplayConditionOp.GreaterOrEqual;
+        public float Threshold { get; set; } = 99f;
+        public string ColorHex { get; set; } = "#4CC38A";
+
+        public DisplayColorRule() { }
+
+        public DisplayColorRule(DisplayConditionMetric metric, DisplayConditionOp op, float threshold, string colorHex)
+        {
+            Metric = metric;
+            Operator = op;
+            Threshold = threshold;
+            ColorHex = colorHex;
+        }
+
+        public static bool IsEventMetric(DisplayConditionMetric metric)
+        {
+            return metric == DisplayConditionMetric.NewBest ||
+                   metric == DisplayConditionMetric.Failed ||
+                   metric == DisplayConditionMetric.Cleared;
+        }
+    }
+
     public sealed class DisplayItem
     {
         public bool Enabled { get; set; } = true;
@@ -16,6 +66,7 @@ namespace BetterAdofai.Modules.Display
         public string ColorHex { get; set; } = "#FFFFFF";
         public bool Outline { get; set; } = true;
         public bool Shadow { get; set; } = false;
+        public List<DisplayColorRule> ColorRules { get; set; } = new List<DisplayColorRule>();
     }
 
     internal readonly struct DisplayPreset

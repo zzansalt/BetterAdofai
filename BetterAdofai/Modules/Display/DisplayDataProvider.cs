@@ -20,6 +20,7 @@ namespace BetterAdofai.Modules.Display
         private float _smoothedDeltaTime = 1f / 60f;
         private string _lastLevelKey;
         private float _savedBestProgress;
+        private float _bestBeforeCurrentRun;
         private int _lastObservedFullAttempt;
         private bool _hadStartedRun;
 
@@ -81,11 +82,81 @@ namespace BetterAdofai.Modules.Display
         public float XAccuracyPercent { get; private set; } = 100f;
         public int Combo { get; private set; }
         public int MaxCombo { get; private set; }
+        public bool IsNewBest { get; private set; }
+        public bool IsFailed { get; private set; }
+        public bool IsCleared { get; private set; }
 
         public void SetComboValues(int combo, int maxCombo)
         {
             Combo = combo;
             MaxCombo = maxCombo;
+        }
+
+        /// <summary>
+        /// 항목의 조건부 색상 규칙을 위에서부터 평가해 첫 번째로 일치하는 규칙의 색상을 반환합니다.
+        /// 일치하는 규칙이 없으면 null을 반환합니다.
+        /// </summary>
+        public string EvaluateColorRules(List<DisplayColorRule> rules)
+        {
+            if (rules == null || rules.Count == 0 || !IsInGame)
+            {
+                return null;
+            }
+
+            for (int i = 0; i < rules.Count; i++)
+            {
+                var rule = rules[i];
+                if (rule != null && IsRuleMatched(rule))
+                {
+                    return rule.ColorHex;
+                }
+            }
+
+            return null;
+        }
+
+        public bool IsRuleMatched(DisplayColorRule rule)
+        {
+            if (rule == null)
+            {
+                return false;
+            }
+
+            switch (rule.Metric)
+            {
+                case DisplayConditionMetric.NewBest: return IsNewBest;
+                case DisplayConditionMetric.Failed: return IsFailed;
+                case DisplayConditionMetric.Cleared: return IsCleared;
+            }
+
+            double val = GetMetricNumericValue(rule.Metric);
+            double threshold = rule.Threshold;
+            switch (rule.Operator)
+            {
+                case DisplayConditionOp.GreaterOrEqual: return val >= threshold - 0.0001d;
+                case DisplayConditionOp.Greater: return val > threshold + 0.0001d;
+                case DisplayConditionOp.LessOrEqual: return val <= threshold + 0.0001d;
+                case DisplayConditionOp.Less: return val < threshold - 0.0001d;
+                default: return false;
+            }
+        }
+
+        private double GetMetricNumericValue(DisplayConditionMetric metric)
+        {
+            switch (metric)
+            {
+                case DisplayConditionMetric.Accuracy: return AccuracyPercent;
+                case DisplayConditionMetric.XAccuracy: return XAccuracyPercent;
+                case DisplayConditionMetric.Progress: return ProgressPercent;
+                case DisplayConditionMetric.Kps: return Kps;
+                case DisplayConditionMetric.Tps: return Tps;
+                case DisplayConditionMetric.CurrentBpm: return CurrentBpm;
+                case DisplayConditionMetric.TileBpm: return TileBpm;
+                case DisplayConditionMetric.Fps: return Fps;
+                case DisplayConditionMetric.Combo: return Combo;
+                case DisplayConditionMetric.RemainingTiles: return RemainingTiles;
+                default: return 0d;
+            }
         }
 
         public void Update(float deltaTime)
@@ -162,6 +233,10 @@ namespace BetterAdofai.Modules.Display
                 {
                     ReadAccuracy(mm);
                 }
+
+                IsFailed = ctrl.state == States.Fail || ctrl.state == States.Fail2;
+                IsCleared = ctrl.state == States.Won;
+                IsNewBest = CurrentTile > 0 && _bestBeforeCurrentRun > 0.1f && ProgressPercent > _bestBeforeCurrentRun;
             }
             else
             {
@@ -172,11 +247,15 @@ namespace BetterAdofai.Modules.Display
                 Attempt = 0;
                 FullAttempt = 0;
                 _hadStartedRun = false;
+                _bestBeforeCurrentRun = 0f;
                 TileBpm = SongBpm * SpeedMultiplier;
                 CurrentBpm = TileBpm;
                 Tps = CurrentBpm / 60d;
                 AccuracyPercent = 100f;
                 XAccuracyPercent = 100f;
+                IsNewBest = false;
+                IsFailed = false;
+                IsCleared = false;
             }
         }
 
@@ -455,6 +534,8 @@ namespace BetterAdofai.Modules.Display
             {
                 _lastLevelKey = levelKey;
                 _savedBestProgress = LoadSavedBestProgress();
+                _sessionBestByLevel.TryGetValue(levelKey, out float prevSessionBest);
+                _bestBeforeCurrentRun = Mathf.Max(_savedBestProgress, prevSessionBest);
                 _lastObservedFullAttempt = persistedFull;
                 _hadStartedRun = false;
 
@@ -469,6 +550,8 @@ namespace BetterAdofai.Modules.Display
                 _sessionAttemptsByLevel[levelKey] = Math.Max(1, cur) + (persistedFull - _lastObservedFullAttempt);
                 _lastObservedFullAttempt = persistedFull;
                 _hadStartedRun = false;
+                _sessionBestByLevel.TryGetValue(levelKey, out float prevSessionBest);
+                _bestBeforeCurrentRun = Mathf.Max(_savedBestProgress, prevSessionBest);
             }
             else
             {
@@ -483,6 +566,8 @@ namespace BetterAdofai.Modules.Display
                     _hadStartedRun = false;
                     _sessionAttemptsByLevel.TryGetValue(levelKey, out int cur);
                     _sessionAttemptsByLevel[levelKey] = Math.Max(1, cur) + 1;
+                    _sessionBestByLevel.TryGetValue(levelKey, out float prevSessionBest);
+                    _bestBeforeCurrentRun = Mathf.Max(_savedBestProgress, prevSessionBest);
                 }
             }
 

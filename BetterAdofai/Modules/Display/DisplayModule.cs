@@ -88,6 +88,23 @@ namespace BetterAdofai.Modules.Display
             "#FFFFFF", "#9AA2B1", "#58A6FF", "#F06449", "#4CC38A", "#F5C451"
         };
 
+        private static readonly DisplayConditionMetric[] AllConditionMetrics =
+        {
+            DisplayConditionMetric.Accuracy,
+            DisplayConditionMetric.XAccuracy,
+            DisplayConditionMetric.Progress,
+            DisplayConditionMetric.Kps,
+            DisplayConditionMetric.Tps,
+            DisplayConditionMetric.CurrentBpm,
+            DisplayConditionMetric.TileBpm,
+            DisplayConditionMetric.Fps,
+            DisplayConditionMetric.Combo,
+            DisplayConditionMetric.RemainingTiles,
+            DisplayConditionMetric.NewBest,
+            DisplayConditionMetric.Failed,
+            DisplayConditionMetric.Cleared
+        };
+
         private static readonly int[] NormalJudgeRow1 = { 0, 1, 2, 3, 5 };
         private static readonly int[] NormalJudgeRow2 = { 7, 8, 9, 10 };
         private static readonly int[] SplitJudgeRow1 = { 0, 1, 2, 3, 4 };
@@ -109,6 +126,7 @@ namespace BetterAdofai.Modules.Display
         private readonly ProgressBarView _progressBar = new ProgressBarView();
         private readonly List<DisplayView> _views = new List<DisplayView>();
         private readonly HashSet<int> _expandedIndices = new HashSet<int>();
+        private readonly HashSet<int> _expandedRuleIndices = new HashSet<int>();
         private readonly Dictionary<string, string> _floatInputBuffers = new Dictionary<string, string>();
 
         private int _subTab;
@@ -116,6 +134,7 @@ namespace BetterAdofai.Modules.Display
         private bool _showPresets;
         private bool _showPlaceholders;
         private string _partialColorHex = "#58A6FF";
+        private string _openRuleMetricKey;
         private int _lastTemplateItemIndex = -1;
         private int _lastTemplateSelStart;
         private int _lastTemplateSelEnd;
@@ -198,6 +217,29 @@ namespace BetterAdofai.Modules.Display
                 {
                     view.LastText = rendered;
                     view.Text.text = rendered;
+                }
+
+                // 조건부 색상 규칙 평가 (일치 규칙이 있으면 부드럽게 전환, 없으면 항목 기본 색으로 복귀)
+                Color baseColor = ParseColor(view.Item.ColorHex);
+                string ruleHex = _editor.IsEditing ? null : _data.EvaluateColorRules(view.Item.ColorRules);
+                Color targetColor = !string.IsNullOrEmpty(ruleHex) ? ParseColor(ruleHex) : baseColor;
+                if (_editor.IsEditing)
+                {
+                    view.Text.color = targetColor;
+                }
+                else
+                {
+                    float colorDt = deltaTime > 0f && deltaTime < 0.25f ? deltaTime : Time.unscaledDeltaTime;
+                    float blend = 1f - Mathf.Exp(-14f * colorDt);
+                    Color cur = view.Text.color;
+                    Color next = Color.Lerp(cur, targetColor, blend);
+                    if (Mathf.Abs(next.r - targetColor.r) +
+                        Mathf.Abs(next.g - targetColor.g) +
+                        Mathf.Abs(next.b - targetColor.b) < 0.004f)
+                    {
+                        next = targetColor;
+                    }
+                    view.Text.color = next;
                 }
             }
 
@@ -315,6 +357,8 @@ namespace BetterAdofai.Modules.Display
             {
                 Settings.ResetToDefaultPresets();
                 _expandedIndices.Clear();
+                _expandedRuleIndices.Clear();
+                _openRuleMetricKey = null;
                 _floatInputBuffers.Clear();
                 _viewsDirty = true;
             }
@@ -1236,6 +1280,8 @@ namespace BetterAdofai.Modules.Display
             {
                 Settings.Items.RemoveAt(removeIndex);
                 _expandedIndices.Clear();
+                _expandedRuleIndices.Clear();
+                _openRuleMetricKey = null;
                 _floatInputBuffers.Clear();
                 _viewsDirty = true;
             }
@@ -1245,6 +1291,8 @@ namespace BetterAdofai.Modules.Display
                 Settings.Items[moveFrom] = Settings.Items[moveTo];
                 Settings.Items[moveTo] = moved;
                 _expandedIndices.Clear();
+                _expandedRuleIndices.Clear();
+                _openRuleMetricKey = null;
                 _floatInputBuffers.Clear();
                 _viewsDirty = true;
             }
@@ -1402,6 +1450,356 @@ namespace BetterAdofai.Modules.Display
             {
                 item.ColorHex = pickedItemHex;
                 _viewsDirty = true;
+            }
+
+            GUILayout.Space(6f);
+            DrawColorRulesSection(ui, theme, item, index, labelWidth);
+        }
+
+        private void DrawColorRulesSection(SettingsWindow ui, SettingsTheme theme, DisplayItem item, int itemIndex, float labelWidth)
+        {
+            if (item.ColorRules == null)
+            {
+                item.ColorRules = new List<DisplayColorRule>();
+            }
+
+            var rules = item.ColorRules;
+            bool expanded = _expandedRuleIndices.Contains(itemIndex);
+            string btnLabel = rules.Count > 0
+                ? Loc.F("display.rule.toggle_count", rules.Count) + (expanded ? " ∧" : " ∨")
+                : Loc.T("display.rule.toggle") + (expanded ? " ∧" : " ∨");
+
+            GUILayout.BeginHorizontal();
+            GUILayout.Label(Loc.T("display.rule.label"), theme.FieldLabel, GUILayout.Width(labelWidth));
+            if (GUILayout.Button(btnLabel, expanded || rules.Count > 0 ? theme.SegOn : theme.Button))
+            {
+                if (expanded) _expandedRuleIndices.Remove(itemIndex);
+                else _expandedRuleIndices.Add(itemIndex);
+            }
+            GUILayout.Space(8f);
+            GUILayout.Label(Loc.T("display.rule.hint"), theme.InlineLabel);
+            GUILayout.FlexibleSpace();
+            GUILayout.EndHorizontal();
+
+            if (!expanded)
+            {
+                return;
+            }
+
+            GUILayout.Space(4f);
+            GUILayout.BeginVertical(theme.ItemCard);
+
+            GUILayout.BeginHorizontal();
+            if (GUILayout.Button(Loc.T("display.rule.add"), theme.SmallButton))
+            {
+                rules.Add(CreateDefaultRuleForTemplate(item.Template));
+                _floatInputBuffers.Clear();
+            }
+            GUILayout.Space(4f);
+            if (GUILayout.Button(Loc.T("display.rule.auto_preset"), theme.SmallButton))
+            {
+                ApplyRecommendedRulesForTemplate(item.Template, rules);
+                _floatInputBuffers.Clear();
+                _openRuleMetricKey = null;
+                ui.ColorPicker.Close();
+            }
+            GUILayout.FlexibleSpace();
+            if (rules.Count > 0 && GUILayout.Button(Loc.T("display.rule.clear_all"), theme.SmallButton))
+            {
+                rules.Clear();
+                _floatInputBuffers.Clear();
+                _openRuleMetricKey = null;
+                ui.ColorPicker.Close();
+            }
+            GUILayout.EndHorizontal();
+
+            if (rules.Count == 0)
+            {
+                GUILayout.Space(4f);
+                GUILayout.Label(Loc.T("display.rule.empty"), theme.RowDesc);
+                GUILayout.EndVertical();
+                return;
+            }
+
+            GUILayout.Space(4f);
+
+            int removeIdx = -1;
+            int moveFrom = -1;
+            int moveTo = -1;
+
+            for (int r = 0; r < rules.Count; r++)
+            {
+                var rule = rules[r];
+                string metricKey = $"{itemIndex}_{r}";
+                string pickerId = $"item_{itemIndex}_rule_{r}";
+                bool isEvent = DisplayColorRule.IsEventMetric(rule.Metric);
+                bool metricOpen = string.Equals(_openRuleMetricKey, metricKey, StringComparison.Ordinal);
+
+                GUILayout.BeginHorizontal();
+
+                if (GUILayout.Button(GetConditionMetricLabel(rule.Metric), metricOpen ? theme.SegOn : theme.SmallButton, GUILayout.Width(116f)))
+                {
+                    _openRuleMetricKey = metricOpen ? null : metricKey;
+                }
+
+                if (!isEvent)
+                {
+                    GUILayout.Space(4f);
+                    if (GUILayout.Button(GetConditionOpSymbol(rule.Operator), theme.SmallButton, GUILayout.Width(34f)))
+                    {
+                        rule.Operator = (DisplayConditionOp)(((int)rule.Operator + 1) % 4);
+                    }
+
+                    GUILayout.Space(4f);
+                    string thKey = $"rule_th_{itemIndex}_{r}";
+                    string thCtrl = $"BA_RuleTh_{itemIndex}_{r}";
+                    bool thFocused = string.Equals(GUI.GetNameOfFocusedControl(), thCtrl, StringComparison.Ordinal);
+                    if (!_floatInputBuffers.TryGetValue(thKey, out string thText) || !thFocused)
+                    {
+                        thText = rule.Threshold.ToString("0.##", System.Globalization.CultureInfo.InvariantCulture);
+                        _floatInputBuffers[thKey] = thText;
+                    }
+
+                    GUI.SetNextControlName(thCtrl);
+                    string nextTh = GUILayout.TextField(thText, theme.InputField, GUILayout.Width(64f));
+                    if (nextTh != thText)
+                    {
+                        _floatInputBuffers[thKey] = nextTh;
+                        if (float.TryParse(nextTh, System.Globalization.NumberStyles.Float, System.Globalization.CultureInfo.InvariantCulture, out float parsedTh))
+                        {
+                            rule.Threshold = parsedTh;
+                        }
+                    }
+                }
+
+                GUILayout.Space(6f);
+                if (ui.ColorSwatch(ParseColor(rule.ColorHex), 18f, clickable: true))
+                {
+                    ui.ColorPicker.Toggle(pickerId, rule.ColorHex);
+                }
+                GUILayout.Space(4f);
+
+                string nextRuleHex = GUILayout.TextField(rule.ColorHex ?? "#FFFFFF", theme.InputField, GUILayout.Width(80f));
+                if (nextRuleHex != rule.ColorHex)
+                {
+                    rule.ColorHex = nextRuleHex;
+                }
+
+                GUILayout.FlexibleSpace();
+
+                GUI.enabled = r > 0;
+                if (GUILayout.Button("↑", theme.SmallButton, GUILayout.MinWidth(26f)))
+                {
+                    moveFrom = r;
+                    moveTo = r - 1;
+                }
+                GUI.enabled = r < rules.Count - 1;
+                if (GUILayout.Button("↓", theme.SmallButton, GUILayout.MinWidth(26f)))
+                {
+                    moveFrom = r;
+                    moveTo = r + 1;
+                }
+                GUI.enabled = true;
+
+                if (GUILayout.Button("×", theme.SmallButton, GUILayout.MinWidth(26f)))
+                {
+                    removeIdx = r;
+                }
+
+                GUILayout.EndHorizontal();
+
+                if (metricOpen)
+                {
+                    DrawRuleMetricPickerGrid(theme, rule);
+                }
+
+                string pickedRuleHex = rule.ColorHex;
+                if (ui.ColorPicker.DrawIfOpen(pickerId, theme, ref pickedRuleHex))
+                {
+                    rule.ColorHex = pickedRuleHex;
+                }
+            }
+
+            if (removeIdx >= 0)
+            {
+                rules.RemoveAt(removeIdx);
+                _floatInputBuffers.Clear();
+                _openRuleMetricKey = null;
+                ui.ColorPicker.Close();
+            }
+            else if (moveFrom >= 0 && moveTo >= 0)
+            {
+                var moved = rules[moveFrom];
+                rules[moveFrom] = rules[moveTo];
+                rules[moveTo] = moved;
+                _floatInputBuffers.Clear();
+                _openRuleMetricKey = null;
+                ui.ColorPicker.Close();
+            }
+
+            GUILayout.EndVertical();
+        }
+
+        private void DrawRuleMetricPickerGrid(SettingsTheme theme, DisplayColorRule rule)
+        {
+            const int cols = 4;
+            GUILayout.BeginVertical(theme.ListContainer);
+            for (int i = 0; i < AllConditionMetrics.Length; i += cols)
+            {
+                GUILayout.BeginHorizontal();
+                for (int c = 0; c < cols; c++)
+                {
+                    int idx = i + c;
+                    if (idx < AllConditionMetrics.Length)
+                    {
+                        var m = AllConditionMetrics[idx];
+                        bool selected = rule.Metric == m;
+                        if (GUILayout.Button(GetConditionMetricLabel(m), selected ? theme.SegOn : theme.SmallButton, GUILayout.ExpandWidth(true)))
+                        {
+                            rule.Metric = m;
+                            if (!DisplayColorRule.IsEventMetric(m))
+                            {
+                                rule.Threshold = GetDefaultThresholdForMetric(m);
+                            }
+                            _floatInputBuffers.Clear();
+                            _openRuleMetricKey = null;
+                        }
+                    }
+                    else
+                    {
+                        GUILayout.FlexibleSpace();
+                    }
+
+                    if (c + 1 < cols) GUILayout.Space(4f);
+                }
+                GUILayout.EndHorizontal();
+                if (i + cols < AllConditionMetrics.Length) GUILayout.Space(4f);
+            }
+            GUILayout.EndVertical();
+        }
+
+        private static string GetConditionMetricLabel(DisplayConditionMetric metric)
+        {
+            switch (metric)
+            {
+                case DisplayConditionMetric.Accuracy: return Loc.T("display.rule.m.acc");
+                case DisplayConditionMetric.XAccuracy: return Loc.T("display.rule.m.xacc");
+                case DisplayConditionMetric.Progress: return Loc.T("display.rule.m.progress");
+                case DisplayConditionMetric.Kps: return Loc.T("display.rule.m.kps");
+                case DisplayConditionMetric.Tps: return Loc.T("display.rule.m.tps");
+                case DisplayConditionMetric.CurrentBpm: return Loc.T("display.rule.m.cbpm");
+                case DisplayConditionMetric.TileBpm: return Loc.T("display.rule.m.tbpm");
+                case DisplayConditionMetric.Fps: return Loc.T("display.rule.m.fps");
+                case DisplayConditionMetric.Combo: return Loc.T("display.rule.m.combo");
+                case DisplayConditionMetric.RemainingTiles: return Loc.T("display.rule.m.remain");
+                case DisplayConditionMetric.NewBest: return Loc.T("display.rule.m.new_best");
+                case DisplayConditionMetric.Failed: return Loc.T("display.rule.m.failed");
+                case DisplayConditionMetric.Cleared: return Loc.T("display.rule.m.cleared");
+                default: return metric.ToString();
+            }
+        }
+
+        private static string GetConditionOpSymbol(DisplayConditionOp op)
+        {
+            switch (op)
+            {
+                case DisplayConditionOp.GreaterOrEqual: return "≥";
+                case DisplayConditionOp.Greater: return ">";
+                case DisplayConditionOp.LessOrEqual: return "≤";
+                case DisplayConditionOp.Less: return "<";
+                default: return "≥";
+            }
+        }
+
+        private static float GetDefaultThresholdForMetric(DisplayConditionMetric metric)
+        {
+            switch (metric)
+            {
+                case DisplayConditionMetric.Accuracy:
+                case DisplayConditionMetric.XAccuracy: return 99f;
+                case DisplayConditionMetric.Progress: return 90f;
+                case DisplayConditionMetric.Kps: return 15f;
+                case DisplayConditionMetric.Tps: return 10f;
+                case DisplayConditionMetric.CurrentBpm:
+                case DisplayConditionMetric.TileBpm: return 300f;
+                case DisplayConditionMetric.Fps: return 60f;
+                case DisplayConditionMetric.Combo: return 100f;
+                case DisplayConditionMetric.RemainingTiles: return 20f;
+                default: return 0f;
+            }
+        }
+
+        private static DisplayColorRule CreateDefaultRuleForTemplate(string template)
+        {
+            string t = (template ?? string.Empty).ToLowerInvariant();
+            if (t.Contains("{xacc")) return new DisplayColorRule(DisplayConditionMetric.XAccuracy, DisplayConditionOp.GreaterOrEqual, 99f, "#4EF2FF");
+            if (t.Contains("{acc")) return new DisplayColorRule(DisplayConditionMetric.Accuracy, DisplayConditionOp.GreaterOrEqual, 99f, "#4CC38A");
+            if (t.Contains("{kps")) return new DisplayColorRule(DisplayConditionMetric.Kps, DisplayConditionOp.GreaterOrEqual, 15f, "#F5C451");
+            if (t.Contains("{tps")) return new DisplayColorRule(DisplayConditionMetric.Tps, DisplayConditionOp.GreaterOrEqual, 10f, "#F5C451");
+            if (t.Contains("{cbpm")) return new DisplayColorRule(DisplayConditionMetric.CurrentBpm, DisplayConditionOp.GreaterOrEqual, 300f, "#F06449");
+            if (t.Contains("{tbpm") || t.Contains("{tilebpm")) return new DisplayColorRule(DisplayConditionMetric.TileBpm, DisplayConditionOp.GreaterOrEqual, 300f, "#F06449");
+            if (t.Contains("{fps")) return new DisplayColorRule(DisplayConditionMetric.Fps, DisplayConditionOp.Less, 60f, "#F06449");
+            if (t.Contains("{progress") || t.Contains("{best")) return new DisplayColorRule(DisplayConditionMetric.NewBest, DisplayConditionOp.GreaterOrEqual, 0f, "#F5C451");
+            if (t.Contains("{combo")) return new DisplayColorRule(DisplayConditionMetric.Combo, DisplayConditionOp.GreaterOrEqual, 100f, "#58A6FF");
+            return new DisplayColorRule(DisplayConditionMetric.Accuracy, DisplayConditionOp.GreaterOrEqual, 99f, "#4CC38A");
+        }
+
+        internal static void ApplyRecommendedRulesForTemplate(string template, List<DisplayColorRule> rules)
+        {
+            rules.Clear();
+            string t = (template ?? string.Empty).ToLowerInvariant();
+
+            if (t.Contains("{xacc"))
+            {
+                rules.Add(new DisplayColorRule(DisplayConditionMetric.XAccuracy, DisplayConditionOp.GreaterOrEqual, 100f, "#4EF2FF"));
+                rules.Add(new DisplayColorRule(DisplayConditionMetric.XAccuracy, DisplayConditionOp.GreaterOrEqual, 98f, "#4CC38A"));
+                rules.Add(new DisplayColorRule(DisplayConditionMetric.XAccuracy, DisplayConditionOp.GreaterOrEqual, 95f, "#F5C451"));
+                rules.Add(new DisplayColorRule(DisplayConditionMetric.XAccuracy, DisplayConditionOp.Less, 95f, "#F06449"));
+            }
+            else if (t.Contains("{acc"))
+            {
+                rules.Add(new DisplayColorRule(DisplayConditionMetric.Accuracy, DisplayConditionOp.GreaterOrEqual, 100f, "#4EF2FF"));
+                rules.Add(new DisplayColorRule(DisplayConditionMetric.Accuracy, DisplayConditionOp.GreaterOrEqual, 98f, "#4CC38A"));
+                rules.Add(new DisplayColorRule(DisplayConditionMetric.Accuracy, DisplayConditionOp.GreaterOrEqual, 95f, "#F5C451"));
+                rules.Add(new DisplayColorRule(DisplayConditionMetric.Accuracy, DisplayConditionOp.Less, 95f, "#F06449"));
+            }
+            else if (t.Contains("{kps"))
+            {
+                rules.Add(new DisplayColorRule(DisplayConditionMetric.Kps, DisplayConditionOp.GreaterOrEqual, 25f, "#F06449"));
+                rules.Add(new DisplayColorRule(DisplayConditionMetric.Kps, DisplayConditionOp.GreaterOrEqual, 15f, "#F5C451"));
+                rules.Add(new DisplayColorRule(DisplayConditionMetric.Kps, DisplayConditionOp.GreaterOrEqual, 8f, "#58A6FF"));
+            }
+            else if (t.Contains("{tps"))
+            {
+                rules.Add(new DisplayColorRule(DisplayConditionMetric.Tps, DisplayConditionOp.GreaterOrEqual, 15f, "#F06449"));
+                rules.Add(new DisplayColorRule(DisplayConditionMetric.Tps, DisplayConditionOp.GreaterOrEqual, 10f, "#F5C451"));
+                rules.Add(new DisplayColorRule(DisplayConditionMetric.Tps, DisplayConditionOp.GreaterOrEqual, 5f, "#58A6FF"));
+            }
+            else if (t.Contains("{cbpm"))
+            {
+                rules.Add(new DisplayColorRule(DisplayConditionMetric.CurrentBpm, DisplayConditionOp.GreaterOrEqual, 400f, "#F06449"));
+                rules.Add(new DisplayColorRule(DisplayConditionMetric.CurrentBpm, DisplayConditionOp.GreaterOrEqual, 250f, "#F5C451"));
+            }
+            else if (t.Contains("{tbpm") || t.Contains("{tilebpm"))
+            {
+                rules.Add(new DisplayColorRule(DisplayConditionMetric.TileBpm, DisplayConditionOp.GreaterOrEqual, 400f, "#F06449"));
+                rules.Add(new DisplayColorRule(DisplayConditionMetric.TileBpm, DisplayConditionOp.GreaterOrEqual, 250f, "#F5C451"));
+            }
+            else if (t.Contains("{fps"))
+            {
+                rules.Add(new DisplayColorRule(DisplayConditionMetric.Fps, DisplayConditionOp.Less, 60f, "#F06449"));
+                rules.Add(new DisplayColorRule(DisplayConditionMetric.Fps, DisplayConditionOp.Less, 120f, "#F5C451"));
+            }
+            else if (t.Contains("{progress") || t.Contains("{best"))
+            {
+                rules.Add(new DisplayColorRule(DisplayConditionMetric.Cleared, DisplayConditionOp.GreaterOrEqual, 0f, "#4CC38A"));
+                rules.Add(new DisplayColorRule(DisplayConditionMetric.NewBest, DisplayConditionOp.GreaterOrEqual, 0f, "#F5C451"));
+                rules.Add(new DisplayColorRule(DisplayConditionMetric.Progress, DisplayConditionOp.GreaterOrEqual, 90f, "#58A6FF"));
+            }
+            else
+            {
+                rules.Add(new DisplayColorRule(DisplayConditionMetric.Cleared, DisplayConditionOp.GreaterOrEqual, 0f, "#4CC38A"));
+                rules.Add(new DisplayColorRule(DisplayConditionMetric.Failed, DisplayConditionOp.GreaterOrEqual, 0f, "#F06449"));
             }
         }
 
