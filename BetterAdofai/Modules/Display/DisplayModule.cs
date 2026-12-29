@@ -109,6 +109,8 @@ namespace BetterAdofai.Modules.Display
         private static readonly int[] NormalJudgeRow2 = { 7, 8, 9, 10 };
         private static readonly int[] SplitJudgeRow1 = { 0, 1, 2, 3, 4 };
         private static readonly int[] SplitJudgeRow2 = { 6, 7, 8, 9, 10 };
+        private static readonly int[] NormalJudgeAll = { 0, 1, 2, 3, 5, 7, 8, 9, 10 };
+        private static readonly int[] SplitJudgeAll = { 0, 1, 2, 3, 4, 5, 6, 7, 8, 9, 10 };
 
         public static bool IsEditingOverlay { get; internal set; }
         public static bool? ReplayMetricsOverride { get; internal set; }
@@ -133,6 +135,7 @@ namespace BetterAdofai.Modules.Display
         private bool _viewsDirty = true;
         private bool _showPresets;
         private bool _showPlaceholders;
+        private bool _showJudgeColors;
         private string _partialColorHex = "#58A6FF";
         private string _openRuleMetricKey;
         private string _openRuleTargetKey;
@@ -453,6 +456,9 @@ namespace BetterAdofai.Modules.Display
                 DrawJudgementToggleSlots(theme, jc, NormalJudgeRow2);
             }
 
+            GUILayout.Space(8f);
+            DrawJudgementColorsSection(ui, theme, jc);
+
             GUILayout.Box(GUIContent.none, theme.Divider, GUILayout.ExpandWidth(true));
             GUILayout.Label(Loc.T("display.section.layout_style"), theme.SectionLabel);
             GUILayout.Space(2f);
@@ -510,9 +516,126 @@ namespace BetterAdofai.Modules.Display
             {
                 jc.ResetDefaults();
                 _floatInputBuffers.Clear();
+                ui.ColorPicker.Close();
                 _viewsDirty = true;
             }
             GUILayout.EndHorizontal();
+        }
+
+        private void DrawJudgementColorsSection(SettingsWindow ui, SettingsTheme theme, JudgementCounterSettings jc)
+        {
+            bool hasCustom = jc.HasAnyCustomColor();
+            GUILayout.BeginHorizontal();
+            if (GUILayout.Button(
+                Loc.T("display.judge.colors") + (_showJudgeColors ? " ∧" : " ∨"),
+                _showJudgeColors || hasCustom ? theme.SegOn : theme.Button))
+            {
+                _showJudgeColors = !_showJudgeColors;
+            }
+
+            if (hasCustom)
+            {
+                GUILayout.Space(6f);
+                if (GUILayout.Button(Loc.T("display.judge.colors_reset"), theme.SmallButton))
+                {
+                    jc.ResetColors();
+                    ui.ColorPicker.Close();
+                    _viewsDirty = true;
+                }
+            }
+            GUILayout.FlexibleSpace();
+            GUILayout.EndHorizontal();
+
+            if (!_showJudgeColors)
+            {
+                return;
+            }
+
+            GUILayout.Space(4f);
+            int[] activeSlots = jc.ShowXPerfect ? SplitJudgeAll : NormalJudgeAll;
+
+            GUILayout.BeginVertical(theme.ListContainer);
+            for (int i = 0; i < activeSlots.Length; i += 2)
+            {
+                int slotA = activeSlots[i];
+                int slotB = (i + 1 < activeSlots.Length) ? activeSlots[i + 1] : -1;
+                string pickerA = $"jc_color_{slotA}_{(jc.ShowXPerfect ? 1 : 0)}";
+                string pickerB = slotB >= 0 ? $"jc_color_{slotB}_{(jc.ShowXPerfect ? 1 : 0)}" : null;
+
+                GUILayout.BeginHorizontal();
+                DrawSingleJudgeColorCell(ui, theme, jc, slotA, pickerA);
+                GUILayout.Space(12f);
+                if (slotB >= 0)
+                {
+                    DrawSingleJudgeColorCell(ui, theme, jc, slotB, pickerB);
+                }
+                else
+                {
+                    GUILayout.FlexibleSpace();
+                }
+                GUILayout.EndHorizontal();
+
+                DrawJudgeColorPickerIfOpen(ui, theme, jc, slotA, pickerA);
+                if (slotB >= 0)
+                {
+                    DrawJudgeColorPickerIfOpen(ui, theme, jc, slotB, pickerB);
+                }
+            }
+            GUILayout.EndVertical();
+        }
+
+        private void DrawSingleJudgeColorCell(SettingsWindow ui, SettingsTheme theme, JudgementCounterSettings jc, int slotIndex, string pickerId)
+        {
+            string label = Loc.T(JudgementCounterView.GetSlotLabelKey(slotIndex, jc.ShowXPerfect));
+            string savedHex = jc.GetSlotColorHex(slotIndex, jc.ShowXPerfect);
+            Color resolved = JudgementCounterView.ResolveSlotColor(slotIndex, jc);
+            string displayHex = string.IsNullOrWhiteSpace(savedHex)
+                ? "#" + ColorUtility.ToHtmlStringRGB(resolved)
+                : savedHex;
+
+            GUILayout.Label(label, theme.InlineLabel, GUILayout.Width(68f));
+            if (ui.ColorSwatch(resolved, 18f, clickable: true))
+            {
+                ui.ColorPicker.Toggle(pickerId, displayHex);
+            }
+            GUILayout.Space(4f);
+            string nextHex = GUILayout.TextField(displayHex, theme.InputField, GUILayout.Width(80f));
+            if (!string.Equals(nextHex, displayHex, StringComparison.Ordinal))
+            {
+                jc.SetSlotColorHex(slotIndex, jc.ShowXPerfect, nextHex);
+                _viewsDirty = true;
+            }
+            GUILayout.Space(4f);
+            GUI.enabled = !string.IsNullOrWhiteSpace(savedHex);
+            if (GUILayout.Button("↺", theme.SmallButton, GUILayout.MinWidth(26f)))
+            {
+                jc.SetSlotColorHex(slotIndex, jc.ShowXPerfect, string.Empty);
+                if (ui.ColorPicker.IsOpen(pickerId)) ui.ColorPicker.Close();
+                _viewsDirty = true;
+            }
+            GUI.enabled = true;
+            GUILayout.FlexibleSpace();
+        }
+
+        private void DrawJudgeColorPickerIfOpen(SettingsWindow ui, SettingsTheme theme, JudgementCounterSettings jc, int slotIndex, string pickerId)
+        {
+            if (!ui.ColorPicker.IsOpen(pickerId))
+            {
+                return;
+            }
+
+            Color resolved = JudgementCounterView.ResolveSlotColor(slotIndex, jc);
+            string curHex = jc.GetSlotColorHex(slotIndex, jc.ShowXPerfect);
+            if (string.IsNullOrWhiteSpace(curHex))
+            {
+                curHex = "#" + ColorUtility.ToHtmlStringRGB(resolved);
+            }
+
+            if (ui.ColorPicker.DrawIfOpen(pickerId, theme, ref curHex))
+            {
+                jc.SetSlotColorHex(slotIndex, jc.ShowXPerfect, curHex);
+                _viewsDirty = true;
+            }
         }
 
         private void DrawComboTab(SettingsWindow ui, SettingsTheme theme)

@@ -179,7 +179,7 @@ namespace BetterAdofai.Modules.Display
                     continue;
                 }
 
-                Color slotColor = ResolveSlotColor(Slots[i], settings.ShowXPerfect);
+                Color slotColor = ResolveSlotColor(i, settings);
 
                 if (settings.ShowLabels)
                 {
@@ -504,8 +504,33 @@ namespace BetterAdofai.Modules.Display
             }
         }
 
-        private static Color ResolveSlotColor(SlotSpec spec, bool showXPerfect)
+        internal static Color ResolveSlotColor(int slotIndex, JudgementCounterSettings settings)
         {
+            if (slotIndex < 0 || slotIndex >= Slots.Length)
+            {
+                return Color.white;
+            }
+
+            bool showXPerfect = settings != null && settings.ShowXPerfect;
+            string customHex = settings != null ? settings.GetSlotColorHex(slotIndex, showXPerfect) : null;
+            if (!string.IsNullOrWhiteSpace(customHex) &&
+                ColorUtility.TryParseHtmlString(customHex.Trim(), out Color custom))
+            {
+                custom.a = 1f;
+                return custom;
+            }
+
+            return GetDefaultSlotColor(slotIndex, showXPerfect);
+        }
+
+        internal static Color GetDefaultSlotColor(int slotIndex, bool showXPerfect)
+        {
+            if (slotIndex < 0 || slotIndex >= Slots.Length)
+            {
+                return Color.white;
+            }
+
+            SlotSpec spec = Slots[slotIndex];
             try
             {
                 var scheme = RDConstants.data != null ? RDConstants.data.hitMarginColoursUI : null;

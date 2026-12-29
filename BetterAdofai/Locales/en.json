@@ -62,6 +62,8 @@
     "display.judge.split_xperfect": "Split X-Perfect",
     "display.judge.split_xperfect_desc": "Splits Perfect into Perfect- · X-Perfect · Perfect+ on both sides of the center",
     "display.judge.visible_items": "Visible Judgements",
+    "display.judge.colors": "Judgement Colors",
+    "display.judge.colors_reset": "Reset Colors",
     "display.judge.spacing": "Spacing",
     "display.judge.miss": "Miss",
     "display.judge.too_late": "Late!!",

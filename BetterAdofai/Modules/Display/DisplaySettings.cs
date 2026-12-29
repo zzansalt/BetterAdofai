@@ -136,6 +136,93 @@ namespace BetterAdofai.Modules.Display
         public bool ShowTooLate { get; set; } = true;
         public bool ShowMiss { get; set; } = true;
 
+        // 판정별 커스텀 색상 (비어 있으면 ADOFAI 기본 판정 색상 사용)
+        public string ColorOverloadHex { get; set; } = string.Empty;
+        public string ColorTooEarlyHex { get; set; } = string.Empty;
+        public string ColorVeryEarlyHex { get; set; } = string.Empty;
+        public string ColorEarlyHex { get; set; } = string.Empty;
+        public string ColorPerfectMinusHex { get; set; } = string.Empty;
+        public string ColorPerfectHex { get; set; } = string.Empty;
+        public string ColorXPerfectHex { get; set; } = string.Empty;
+        public string ColorPerfectPlusHex { get; set; } = string.Empty;
+        public string ColorLateHex { get; set; } = string.Empty;
+        public string ColorVeryLateHex { get; set; } = string.Empty;
+        public string ColorTooLateHex { get; set; } = string.Empty;
+        public string ColorMissHex { get; set; } = string.Empty;
+
+        public string GetSlotColorHex(int slotIndex, bool showXPerfect)
+        {
+            switch (slotIndex)
+            {
+                case 0: return ColorOverloadHex;
+                case 1: return ColorTooEarlyHex;
+                case 2: return ColorVeryEarlyHex;
+                case 3: return ColorEarlyHex;
+                case 4: return ColorPerfectMinusHex;
+                case 5: return showXPerfect ? ColorXPerfectHex : ColorPerfectHex;
+                case 6: return ColorPerfectPlusHex;
+                case 7: return ColorLateHex;
+                case 8: return ColorVeryLateHex;
+                case 9: return ColorTooLateHex;
+                case 10: return ColorMissHex;
+                default: return string.Empty;
+            }
+        }
+
+        public void SetSlotColorHex(int slotIndex, bool showXPerfect, string hex)
+        {
+            string value = hex ?? string.Empty;
+            switch (slotIndex)
+            {
+                case 0: ColorOverloadHex = value; break;
+                case 1: ColorTooEarlyHex = value; break;
+                case 2: ColorVeryEarlyHex = value; break;
+                case 3: ColorEarlyHex = value; break;
+                case 4: ColorPerfectMinusHex = value; break;
+                case 5:
+                    if (showXPerfect) ColorXPerfectHex = value;
+                    else ColorPerfectHex = value;
+                    break;
+                case 6: ColorPerfectPlusHex = value; break;
+                case 7: ColorLateHex = value; break;
+                case 8: ColorVeryLateHex = value; break;
+                case 9: ColorTooLateHex = value; break;
+                case 10: ColorMissHex = value; break;
+            }
+        }
+
+        public bool HasAnyCustomColor()
+        {
+            return !string.IsNullOrWhiteSpace(ColorOverloadHex) ||
+                   !string.IsNullOrWhiteSpace(ColorTooEarlyHex) ||
+                   !string.IsNullOrWhiteSpace(ColorVeryEarlyHex) ||
+                   !string.IsNullOrWhiteSpace(ColorEarlyHex) ||
+                   !string.IsNullOrWhiteSpace(ColorPerfectMinusHex) ||
+                   !string.IsNullOrWhiteSpace(ColorPerfectHex) ||
+                   !string.IsNullOrWhiteSpace(ColorXPerfectHex) ||
+                   !string.IsNullOrWhiteSpace(ColorPerfectPlusHex) ||
+                   !string.IsNullOrWhiteSpace(ColorLateHex) ||
+                   !string.IsNullOrWhiteSpace(ColorVeryLateHex) ||
+                   !string.IsNullOrWhiteSpace(ColorTooLateHex) ||
+                   !string.IsNullOrWhiteSpace(ColorMissHex);
+        }
+
+        public void ResetColors()
+        {
+            ColorOverloadHex = string.Empty;
+            ColorTooEarlyHex = string.Empty;
+            ColorVeryEarlyHex = string.Empty;
+            ColorEarlyHex = string.Empty;
+            ColorPerfectMinusHex = string.Empty;
+            ColorPerfectHex = string.Empty;
+            ColorXPerfectHex = string.Empty;
+            ColorPerfectPlusHex = string.Empty;
+            ColorLateHex = string.Empty;
+            ColorVeryLateHex = string.Empty;
+            ColorTooLateHex = string.Empty;
+            ColorMissHex = string.Empty;
+        }
+
         public bool IsSlotVisible(int slotIndex)
         {
             switch (slotIndex)
@@ -197,6 +284,7 @@ namespace BetterAdofai.Modules.Display
             ShowVeryLate = true;
             ShowTooLate = true;
             ShowMiss = true;
+            ResetColors();
         }
     }
 
