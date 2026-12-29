@@ -102,6 +102,21 @@ namespace BetterAdofai.Modules.Replay
     }
 
     [ModulePatch(typeof(ReplayModule))]
+    [HarmonyPatch(typeof(scrMisc), "GetHitMarginInDeg")]
+    internal static class ReplayInjectHitMarginPatch
+    {
+        private static void Postfix(ref HitMargin __result)
+        {
+            // 배속(0.25x~2x)이나 프레임 지터로 인해 판정 각도 경계가 달라져
+            // 빠름!!/느림!!이 타일을 잘못 진행시키거나 반대로 누락되는 현상을 방지합니다.
+            if (ReplayPlayer.IsPlaying && ReplayPlayer.IsInjectingInput && ReplayPlayer.HasInjectingHitMargin)
+            {
+                __result = ReplayPlayer.InjectingHitMargin;
+            }
+        }
+    }
+
+    [ModulePatch(typeof(ReplayModule))]
     [HarmonyPatch(typeof(scnLevelSelect), "JumpWithKey")]
     internal static class ReplayBlockLobbyJumpKeyPatch
     {
@@ -516,6 +531,8 @@ namespace BetterAdofai.Modules.Replay
         public static bool IsPlaying { get; private set; }
         public static bool HasPendingLaunch => _pendingPrimary != null;
         public static bool IsInjectingInput { get; private set; }
+        public static bool HasInjectingHitMargin { get; private set; }
+        public static HitMargin InjectingHitMargin { get; private set; }
         public static bool IsTriggeringRecordedFail { get; private set; }
         public static bool IsScrubbing { get; private set; }
         public static bool IsPaused => _isPaused;
@@ -2007,7 +2024,8 @@ namespace BetterAdofai.Modules.Replay
 
             while (_nextEventIndex < events.Count && safetyLimit-- > 0)
             {
-                ReplayEvent ev = events[_nextEventIndex];
+                int evIndex = _nextEventIndex;
+                ReplayEvent ev = events[evIndex];
                 if (ev.SongPos > songPos + 0.002d)
                 {
                     break;
@@ -2017,10 +2035,23 @@ namespace BetterAdofai.Modules.Replay
 
                 if (ev.EventType == ReplayEventType.Hit)
                 {
-                    // 녹화 시 SwitchChosen이 seqId 증가 직전에 이벤트를 기록하므로 seq=0일 때 currentSeqID==0에서 실행되어야 합니다.
-                    if (ctrl.currentSeqID <= ev.SeqId)
+                    bool expectedAdvance = ShouldEventAdvanceTile(events, evIndex);
+                    if (expectedAdvance)
                     {
-                        InjectHit(ctrl, ev);
+                        // 이전 누락(NoFail 미스·미드스핀 등)으로 currentSeqID가 뒤처진 경우 먼저 목표 타일까지 맞춥니다.
+                        CatchUpToSeqIfBehind(ctrl, ev.SeqId);
+                        if (ctrl.currentSeqID <= ev.SeqId)
+                        {
+                            InjectHit(ctrl, ev, expectedAdvance: true);
+                        }
+                    }
+                    else
+                    {
+                        // 빠름!!(TooEarly) · 비진행 느림!!(TooLate)은 해당 타일에 머물러 있을 때만 주입하고 절대 타일을 강제 진행시키지 않습니다.
+                        if (ctrl.currentSeqID == ev.SeqId)
+                        {
+                            InjectHit(ctrl, ev, expectedAdvance: false);
+                        }
                     }
                 }
                 else if (ev.EventType == ReplayEventType.HoldRelease)
@@ -2057,7 +2088,87 @@ namespace BetterAdofai.Modules.Replay
             }
         }
 
-        private static void InjectHit(scrController ctrl, ReplayEvent ev)
+        internal static bool ShouldEventAdvanceTile(List<ReplayEvent> events, int eventIndex)
+        {
+            if (events == null || eventIndex < 0 || eventIndex >= events.Count)
+            {
+                return false;
+            }
+
+            ReplayEvent ev = events[eventIndex];
+            HitMargin hm = (HitMargin)ev.HitMargin;
+
+            // ADOFAI에서 TooEarly(빠름!!)는 항상 타일을 진행시키지 않는 패널티 입력입니다.
+            if (hm == HitMargin.TooEarly || hm == HitMargin.FailMiss || hm == HitMargin.FailOverload)
+            {
+                return false;
+            }
+
+            // TooLate(느림!!)는 일반 모드에서는 비진행 패널티이지만, 다음 이벤트가 더 큰 SeqId로 넘어갔다면(NoFail 등) 진행된 것으로 판단합니다.
+            if (hm == HitMargin.TooLate)
+            {
+                for (int i = eventIndex + 1; i < events.Count; i++)
+                {
+                    ReplayEvent next = events[i];
+                    if (next.EventType == ReplayEventType.Hit ||
+                        next.EventType == ReplayEventType.Miss ||
+                        next.EventType == ReplayEventType.Overload)
+                    {
+                        return next.SeqId > ev.SeqId;
+                    }
+                }
+
+                return false;
+            }
+
+            return true;
+        }
+
+        private static void CatchUpToSeqIfBehind(scrController ctrl, int targetSeqId)
+        {
+            var player = ctrl.playerOne;
+            if (player == null || !player.alive)
+            {
+                return;
+            }
+
+            int guard = 8;
+            while (ctrl.currentSeqID < targetSeqId && guard-- > 0)
+            {
+                int before = ctrl.currentSeqID;
+                try
+                {
+                    player.responsive = true;
+                    scrPlanet chosen = player.planetarySystem != null ? player.planetarySystem.chosenPlanet : ctrl.chosenPlanet;
+                    if (chosen != null)
+                    {
+                        double targetAngle = chosen.targetExitAngle;
+                        chosen.angle = targetAngle;
+                        chosen.cachedAngle = targetAngle;
+                    }
+
+                    IsInjectingInput = true;
+                    HasInjectingHitMargin = false;
+                    player.Hit(null, true);
+                }
+                catch
+                {
+                    break;
+                }
+                finally
+                {
+                    IsInjectingInput = false;
+                    HasInjectingHitMargin = false;
+                }
+
+                if (ctrl.currentSeqID <= before)
+                {
+                    break;
+                }
+            }
+        }
+
+        private static void InjectHit(scrController ctrl, ReplayEvent ev, bool expectedAdvance)
         {
             var player = ctrl.playerOne;
             if (player == null || !player.alive)
@@ -2080,15 +2191,19 @@ namespace BetterAdofai.Modules.Replay
                 }
 
                 int seqBefore = ctrl.currentSeqID;
+                InjectingHitMargin = (HitMargin)ev.HitMargin;
+                HasInjectingHitMargin = true;
                 IsInjectingInput = true;
                 bool ok = player.Hit(null, false);
 
-                // 프레임 지터로 인해 판정 범위 밖으로 살짝 밀려 미스가 난 경우 타겟 각도로 보정 재시도해 싱크 어긋남을 방지합니다.
-                if ((!ok || ctrl.currentSeqID == seqBefore) && chosen != null)
+                // 타일을 진행시켜야 하는 정상 판정(매우 빠름~매우 느림 등)이 프레임 지터로 진행되지 않았을 때만 보정 재시도합니다.
+                // 빠름!!(TooEarly) · 비진행 느림!!(TooLate)에는 절대 강제 진행하지 않아 타일 밀림을 원천 차단합니다.
+                if (expectedAdvance && (!ok || ctrl.currentSeqID == seqBefore) && chosen != null)
                 {
                     double targetAngle = chosen.targetExitAngle;
                     chosen.angle = targetAngle;
                     chosen.cachedAngle = targetAngle;
+                    HasInjectingHitMargin = false;
                     player.Hit(null, false);
                 }
             }
@@ -2099,6 +2214,7 @@ namespace BetterAdofai.Modules.Replay
             finally
             {
                 IsInjectingInput = false;
+                HasInjectingHitMargin = false;
             }
         }
 
