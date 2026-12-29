@@ -191,6 +191,13 @@ namespace BetterAdofai.Modules.Replay
                 ReplayPlayer.ToggleJudgementCounter();
             }
 
+            if (GUILayout.Button(
+                Loc.T("replay.hud.combo"),
+                ReplayPlayer.ShowComboCounter ? theme.PillOn : theme.PillOff))
+            {
+                ReplayPlayer.ToggleComboCounter();
+            }
+
             if (ReplayPlayer.Ghost.HasGhost)
             {
                 if (GUILayout.Button(

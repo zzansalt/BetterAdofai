@@ -41,6 +41,11 @@ namespace BetterAdofai.Modules.Display
         private EditSnapshot _comboBackup;
         private bool _hasComboBackup;
 
+        private JudgementCounterSettings _judgeSettings;
+        private JudgementCounterView _judgeView;
+        private EditSnapshot _judgeBackup;
+        private bool _hasJudgeBackup;
+
         private bool _wasUmmOpen;
         private GameObject _overlayObject;
         private Image _saveButtonImage;
@@ -57,6 +62,7 @@ namespace BetterAdofai.Modules.Display
 
         private DisplayView _draggingView;
         private bool _draggingCombo;
+        private bool _draggingJudge;
         private bool _isResizing;
         private Vector2 _dragStartLocalMouse;
         private Vector2 _dragStartOffset;
@@ -70,7 +76,9 @@ namespace BetterAdofai.Modules.Display
             List<DisplayView> views,
             TMP_FontAsset uiFont,
             ComboCounterSettings comboSettings = null,
-            ComboCounterView comboView = null)
+            ComboCounterView comboView = null,
+            JudgementCounterSettings judgeSettings = null,
+            JudgementCounterView judgeView = null)
         {
             if (IsEditing || overlayRoot == null)
             {
@@ -100,10 +108,23 @@ namespace BetterAdofai.Modules.Display
                 };
             }
 
+            _judgeSettings = judgeSettings;
+            _judgeView = judgeView;
+            _hasJudgeBackup = judgeSettings != null;
+            if (_hasJudgeBackup)
+            {
+                _judgeBackup = new EditSnapshot
+                {
+                    Offset = new Vector2(judgeSettings.OffsetX, judgeSettings.OffsetY),
+                    FontSize = judgeSettings.FontSize
+                };
+            }
+
             IsEditing = true;
             DisplayModule.IsEditingOverlay = true;
             _draggingView = null;
             _draggingCombo = false;
+            _draggingJudge = false;
             _isResizing = false;
 
             overlayRoot.gameObject.SetActive(true);
@@ -116,6 +137,7 @@ namespace BetterAdofai.Modules.Display
             }
 
             AttachComboEditBox();
+            AttachJudgeEditBox();
 
             // 편집 중 UMM 창이 클릭을 가로채지 않도록 숨기고 종료 시 복원합니다.
             _wasUmmOpen = UnityModManager.UI.Instance != null && UnityModManager.UI.Instance.Opened;
@@ -147,6 +169,13 @@ namespace BetterAdofai.Modules.Display
                     _comboSettings.OffsetY = _comboBackup.Offset.y;
                     _comboSettings.FontSize = _comboBackup.FontSize;
                 }
+
+                if (_hasJudgeBackup && _judgeSettings != null)
+                {
+                    _judgeSettings.OffsetX = _judgeBackup.Offset.x;
+                    _judgeSettings.OffsetY = _judgeBackup.Offset.y;
+                    _judgeSettings.FontSize = _judgeBackup.FontSize;
+                }
             }
             else
             {
@@ -156,6 +185,7 @@ namespace BetterAdofai.Modules.Display
             _backups.Clear();
             _draggingView = null;
             _draggingCombo = false;
+            _draggingJudge = false;
             _isResizing = false;
             IsEditing = false;
             DisplayModule.IsEditingOverlay = false;
@@ -178,9 +208,19 @@ namespace BetterAdofai.Modules.Display
                 _comboView.ResizeHandle = null;
             }
 
+            if (_judgeView != null && _judgeView.EditBox != null)
+            {
+                UnityEngine.Object.Destroy(_judgeView.EditBox.gameObject);
+                _judgeView.EditBox = null;
+                _judgeView.ResizeHandle = null;
+            }
+
             _comboSettings = null;
             _comboView = null;
             _hasComboBackup = false;
+            _judgeSettings = null;
+            _judgeView = null;
+            _hasJudgeBackup = false;
 
             if (_overlayObject != null)
             {
@@ -212,7 +252,41 @@ namespace BetterAdofai.Modules.Display
             {
                 _overlayObject.transform.SetAsFirstSibling();
                 AttachComboEditBox();
+                AttachJudgeEditBox();
             }
+        }
+
+        public void AttachJudgeEditBox()
+        {
+            if (_judgeView == null || _judgeSettings == null || !_judgeSettings.Enabled ||
+                _judgeView.RootRect == null || _judgeView.EditBox != null)
+            {
+                return;
+            }
+
+            EnsureSprites();
+
+            Image boxImg = CreatePanel(_judgeView.RootRect, "EditBox", BoxNormalColor, sprite: _roundedFrameSprite);
+            boxImg.transform.SetAsFirstSibling();
+
+            RectTransform boxRect = boxImg.rectTransform;
+            Vector2 anchor = new Vector2(0.5f, 0f);
+            boxRect.anchorMin = anchor;
+            boxRect.anchorMax = anchor;
+            boxRect.pivot = anchor;
+            boxRect.anchoredPosition = Vector2.zero;
+            boxRect.sizeDelta = _judgeView.GetEditHitSize();
+
+            Image handleImg = CreatePanel(boxRect, "ResizeHandle", HandleNormalColor, sprite: _roundedFillSprite);
+            RectTransform handleRect = handleImg.rectTransform;
+            handleRect.anchorMin = new Vector2(1f, 0f);
+            handleRect.anchorMax = new Vector2(1f, 0f);
+            handleRect.pivot = new Vector2(1f, 0f);
+            handleRect.anchoredPosition = new Vector2(-2f, 2f);
+            handleRect.sizeDelta = new Vector2(16f, 16f);
+
+            _judgeView.EditBox = boxImg;
+            _judgeView.ResizeHandle = handleImg;
         }
 
         public void AttachComboEditBox()
@@ -313,6 +387,11 @@ namespace BetterAdofai.Modules.Display
                 _comboView.EditBox.rectTransform.sizeDelta = _comboView.GetEditHitSize();
             }
 
+            if (IsJudgeEditable())
+            {
+                _judgeView.EditBox.rectTransform.sizeDelta = _judgeView.GetEditHitSize();
+            }
+
             Vector2 screenPos = Input.mousePosition;
 
             UpdateToolbarHover(screenPos);
@@ -335,15 +414,20 @@ namespace BetterAdofai.Modules.Display
                 TryBeginDrag(overlayRoot, views, screenPos);
             }
 
-            if ((_draggingView != null || _draggingCombo) && Input.GetMouseButton(0))
+            if (HasActiveDrag() && Input.GetMouseButton(0))
             {
                 ContinueDrag(overlayRoot, views, screenPos);
             }
 
-            if ((_draggingView != null || _draggingCombo) && Input.GetMouseButtonUp(0))
+            if (HasActiveDrag() && Input.GetMouseButtonUp(0))
             {
                 EndDrag();
             }
+        }
+
+        private bool HasActiveDrag()
+        {
+            return _draggingView != null || _draggingCombo || _draggingJudge;
         }
 
         private bool IsComboEditable()
@@ -353,10 +437,17 @@ namespace BetterAdofai.Modules.Display
                    _comboView.RootObject.activeSelf && _comboView.EditBox != null;
         }
 
+        private bool IsJudgeEditable()
+        {
+            return _judgeSettings != null && _judgeSettings.Enabled &&
+                   _judgeView != null && _judgeView.RootObject != null &&
+                   _judgeView.RootObject.activeSelf && _judgeView.EditBox != null;
+        }
+
         private void HandleScrollResize(List<DisplayView> views, Vector2 screenPos)
         {
             float scrollY = Input.mouseScrollDelta.y;
-            if (Mathf.Abs(scrollY) <= 0.01f || _draggingView != null || _draggingCombo)
+            if (Mathf.Abs(scrollY) <= 0.01f || HasActiveDrag())
             {
                 return;
             }
@@ -367,6 +458,15 @@ namespace BetterAdofai.Modules.Display
                 _comboView.ApplyLiveFontSize(_comboSettings, _comboSettings.FontSize + (scrollY > 0f ? 2 : -2));
                 _comboView.EditBox.rectTransform.sizeDelta = _comboView.GetEditHitSize();
                 SetStatus(Loc.F("display.edit_resizing", Loc.T("display.subtab.combo"), _comboSettings.FontSize));
+                return;
+            }
+
+            if (IsJudgeEditable() &&
+                RectTransformUtility.RectangleContainsScreenPoint(_judgeView.EditBox.rectTransform, screenPos, null))
+            {
+                _judgeView.ApplyLiveFontSize(_judgeSettings, _judgeSettings.FontSize + (scrollY > 0f ? 2 : -2));
+                _judgeView.EditBox.rectTransform.sizeDelta = _judgeView.GetEditHitSize();
+                SetStatus(Loc.F("display.edit_resizing", Loc.T("display.subtab.judgement"), _judgeSettings.FontSize));
                 return;
             }
 
@@ -410,6 +510,31 @@ namespace BetterAdofai.Modules.Display
                     RectTransformUtility.ScreenPointToLocalPointInRectangle(overlayRoot, screenPos, null, out _dragStartLocalMouse);
                     _dragStartOffset = new Vector2(_comboSettings.OffsetX, _comboSettings.OffsetY);
                     _comboView.EditBox.color = BoxDragColor;
+                    return;
+                }
+            }
+
+            if (IsJudgeEditable())
+            {
+                if (_judgeView.ResizeHandle != null &&
+                    RectTransformUtility.RectangleContainsScreenPoint(_judgeView.ResizeHandle.rectTransform, screenPos, null))
+                {
+                    _draggingJudge = true;
+                    _isResizing = true;
+                    RectTransformUtility.ScreenPointToLocalPointInRectangle(overlayRoot, screenPos, null, out _dragStartLocalMouse);
+                    _dragStartFontSize = _judgeSettings.FontSize;
+                    _judgeView.ResizeHandle.color = HandleActiveColor;
+                    _judgeView.EditBox.color = BoxResizeColor;
+                    return;
+                }
+
+                if (RectTransformUtility.RectangleContainsScreenPoint(_judgeView.EditBox.rectTransform, screenPos, null))
+                {
+                    _draggingJudge = true;
+                    _isResizing = false;
+                    RectTransformUtility.ScreenPointToLocalPointInRectangle(overlayRoot, screenPos, null, out _dragStartLocalMouse);
+                    _dragStartOffset = new Vector2(_judgeSettings.OffsetX, _judgeSettings.OffsetY);
+                    _judgeView.EditBox.color = BoxDragColor;
                     return;
                 }
             }
@@ -474,6 +599,7 @@ namespace BetterAdofai.Modules.Display
                         views,
                         movingView: null,
                         movingCombo: true,
+                        movingJudge: false,
                         candidateOffset: comboOffset,
                         anchor: new Vector2(0.5f, 1f),
                         size: _comboView.GetEditHitSize(),
@@ -490,6 +616,49 @@ namespace BetterAdofai.Modules.Display
                 _comboSettings.OffsetY = Mathf.Round(comboOffset.y);
                 _comboView.RootRect.anchoredPosition = new Vector2(_comboSettings.OffsetX, _comboSettings.OffsetY);
                 SetStatus(Loc.F("display.edit_moving", Loc.T("display.subtab.combo"), _comboSettings.OffsetX, _comboSettings.OffsetY));
+                return;
+            }
+
+            if (_draggingJudge && _judgeSettings != null && _judgeView != null)
+            {
+                if (_isResizing)
+                {
+                    int nextSize = _dragStartFontSize + Mathf.RoundToInt((delta.x - delta.y) * 0.25f);
+                    _judgeView.ApplyLiveFontSize(_judgeSettings, nextSize);
+                    if (_judgeView.EditBox != null)
+                    {
+                        _judgeView.EditBox.rectTransform.sizeDelta = _judgeView.GetEditHitSize();
+                    }
+                    SetStatus(Loc.F("display.edit_resizing", Loc.T("display.subtab.judgement"), _judgeSettings.FontSize));
+                    return;
+                }
+
+                Vector2 judgeOffset = _dragStartOffset + delta;
+                bool noSnap = Input.GetKey(KeyCode.LeftAlt) || Input.GetKey(KeyCode.RightAlt);
+                if (!noSnap)
+                {
+                    judgeOffset = ApplyAlignmentSnapForBounds(
+                        overlayRoot,
+                        views,
+                        movingView: null,
+                        movingCombo: false,
+                        movingJudge: true,
+                        candidateOffset: judgeOffset,
+                        anchor: new Vector2(0.5f, 0f),
+                        size: _judgeView.GetEditHitSize(),
+                        out float? sx,
+                        out float? sy);
+                    UpdateSnapGuideLines(sx, sy);
+                }
+                else
+                {
+                    UpdateSnapGuideLines(null, null);
+                }
+
+                _judgeSettings.OffsetX = Mathf.Round(judgeOffset.x);
+                _judgeSettings.OffsetY = Mathf.Round(judgeOffset.y);
+                _judgeView.RootRect.anchoredPosition = new Vector2(_judgeSettings.OffsetX, _judgeSettings.OffsetY);
+                SetStatus(Loc.F("display.edit_moving", Loc.T("display.subtab.judgement"), _judgeSettings.OffsetX, _judgeSettings.OffsetY));
                 return;
             }
 
@@ -510,6 +679,7 @@ namespace BetterAdofai.Modules.Display
                     views,
                     movingView: _draggingView,
                     movingCombo: false,
+                    movingJudge: false,
                     candidateOffset: newOffset,
                     anchor: DisplayModule.GetAnchorVector(_draggingView.Item.Anchor),
                     size: GetViewHitSize(_draggingView),
@@ -532,33 +702,26 @@ namespace BetterAdofai.Modules.Display
         {
             if (_draggingView != null)
             {
-                if (_draggingView.EditBox != null)
-                {
-                    _draggingView.EditBox.color = BoxNormalColor;
-                }
-
-                if (_draggingView.ResizeHandle != null)
-                {
-                    _draggingView.ResizeHandle.color = HandleNormalColor;
-                }
+                if (_draggingView.EditBox != null) _draggingView.EditBox.color = BoxNormalColor;
+                if (_draggingView.ResizeHandle != null) _draggingView.ResizeHandle.color = HandleNormalColor;
             }
 
             if (_draggingCombo && _comboView != null)
             {
-                if (_comboView.EditBox != null)
-                {
-                    _comboView.EditBox.color = BoxNormalColor;
-                }
+                if (_comboView.EditBox != null) _comboView.EditBox.color = BoxNormalColor;
+                if (_comboView.ResizeHandle != null) _comboView.ResizeHandle.color = HandleNormalColor;
+            }
 
-                if (_comboView.ResizeHandle != null)
-                {
-                    _comboView.ResizeHandle.color = HandleNormalColor;
-                }
+            if (_draggingJudge && _judgeView != null)
+            {
+                if (_judgeView.EditBox != null) _judgeView.EditBox.color = BoxNormalColor;
+                if (_judgeView.ResizeHandle != null) _judgeView.ResizeHandle.color = HandleNormalColor;
             }
 
             UpdateSnapGuideLines(null, null);
             _draggingView = null;
             _draggingCombo = false;
+            _draggingJudge = false;
             _isResizing = false;
             SetStatus(Loc.T("display.edit_hint"));
         }
@@ -614,7 +777,7 @@ namespace BetterAdofai.Modules.Display
 
         private void UpdateToolbarHover(Vector2 screenPos)
         {
-            bool dragging = _draggingView != null || _draggingCombo;
+            bool dragging = HasActiveDrag();
             if (_saveButtonImage != null && _saveButtonRect != null)
             {
                 bool hovered = !dragging && RectTransformUtility.RectangleContainsScreenPoint(_saveButtonRect, screenPos, null);
@@ -682,6 +845,7 @@ namespace BetterAdofai.Modules.Display
             List<DisplayView> views,
             DisplayView movingView,
             bool movingCombo,
+            bool movingJudge,
             Vector2 candidateOffset,
             Vector2 anchor,
             Vector2 size,
@@ -720,7 +884,6 @@ namespace BetterAdofai.Modules.Display
                 CheckSnapRect(movingXs, movingYs, otherRect, ref bestDx, ref bestDy, ref snappedX, ref snappedY);
             }
 
-            // 콤보 카운터가 활성화되어 있으면 다른 항목의 스냅 대상으로도 포함
             if (!movingCombo && IsComboEditable())
             {
                 Rect comboRect = ComputeLocalBounds(
@@ -729,6 +892,16 @@ namespace BetterAdofai.Modules.Display
                     _comboView.GetEditHitSize(),
                     new Vector2(_comboSettings.OffsetX, _comboSettings.OffsetY));
                 CheckSnapRect(movingXs, movingYs, comboRect, ref bestDx, ref bestDy, ref snappedX, ref snappedY);
+            }
+
+            if (!movingJudge && IsJudgeEditable())
+            {
+                Rect judgeRect = ComputeLocalBounds(
+                    overlayRoot,
+                    new Vector2(0.5f, 0f),
+                    _judgeView.GetEditHitSize(),
+                    new Vector2(_judgeSettings.OffsetX, _judgeSettings.OffsetY));
+                CheckSnapRect(movingXs, movingYs, judgeRect, ref bestDx, ref bestDy, ref snappedX, ref snappedY);
             }
 
             if (snappedX.HasValue)

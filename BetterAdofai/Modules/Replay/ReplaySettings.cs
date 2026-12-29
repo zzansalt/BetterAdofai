@@ -29,6 +29,7 @@ namespace BetterAdofai.Modules.Replay
         // 리플레이 재생 시 기본 표시 상태 (일반 DisplaySettings.xml은 변경하지 않음)
         public bool DefaultShowDisplayInReplay { get; set; } = true;
         public bool DefaultShowJudgementInReplay { get; set; } = true;
+        public bool DefaultShowComboInReplay { get; set; } = true;
 
         // 영상 내보내기 기본 설정
         public string FfmpegPath { get; set; } = string.Empty;

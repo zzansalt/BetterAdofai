@@ -3,6 +3,7 @@ using BetterAdofai.Core;
 using HarmonyLib;
 using TMPro;
 using UnityEngine;
+using UnityEngine.UI;
 
 namespace BetterAdofai.Modules.Display
 {
@@ -104,6 +105,7 @@ namespace BetterAdofai.Modules.Display
         internal static int FatalFailTotal => _fatalMissCount + _fatalOverloadCount;
 
         private GameObject _rootObject;
+        private RectTransform _rootRect;
         private Material _sharedEffectMaterial;
         private readonly TextMeshProUGUI[] _labelTexts = new TextMeshProUGUI[SlotCount];
         private readonly TextMeshProUGUI[] _countTexts = new TextMeshProUGUI[SlotCount];
@@ -112,6 +114,12 @@ namespace BetterAdofai.Modules.Display
         private readonly float[] _slotPositions = new float[SlotCount];
         private readonly int[] _visibleIndices = new int[SlotCount];
         private string _lastLocaleCode;
+        private float _cachedContentWidth = 240f;
+
+        public GameObject RootObject => _rootObject;
+        public RectTransform RootRect => _rootRect;
+        public Image EditBox { get; set; }
+        public Image ResizeHandle { get; set; }
 
         internal static void RecordFatalFail(bool overload)
         {
@@ -143,7 +151,8 @@ namespace BetterAdofai.Modules.Display
             _rootObject = new GameObject("Display_JudgementCounter", typeof(RectTransform));
             _rootObject.transform.SetParent(overlayRoot, false);
 
-            var rootRect = _rootObject.GetComponent<RectTransform>();
+            _rootRect = _rootObject.GetComponent<RectTransform>();
+            var rootRect = _rootRect;
             rootRect.anchorMin = new Vector2(0.5f, 0f);
             rootRect.anchorMax = new Vector2(0.5f, 0f);
             rootRect.pivot = new Vector2(0.5f, 0f);
@@ -213,14 +222,53 @@ namespace BetterAdofai.Modules.Display
             _rootObject.SetActive(settings.Enabled);
         }
 
-        public void Update(JudgementCounterSettings settings, bool isInGame, bool? enabledOverride = null)
+        public void ApplyLiveFontSize(JudgementCounterSettings settings, int fontSize)
+        {
+            if (settings == null || _rootRect == null)
+            {
+                return;
+            }
+
+            int clamped = Mathf.Clamp(fontSize, 10, 48);
+            int labelFontSize = Mathf.Max(10, Mathf.RoundToInt(clamped * 0.65f));
+            settings.FontSize = clamped;
+
+            float height = settings.ShowLabels ? clamped + labelFontSize + 14f : clamped + 10f;
+            _rootRect.sizeDelta = new Vector2(960f, height);
+
+            for (int i = 0; i < Slots.Length; i++)
+            {
+                if (_countTexts[i] != null)
+                {
+                    _countTexts[i].fontSize = clamped;
+                    _countTexts[i].rectTransform.sizeDelta = new Vector2(120f, clamped + 8f);
+                }
+
+                if (_labelTexts[i] != null)
+                {
+                    _labelTexts[i].fontSize = labelFontSize;
+                    _labelTexts[i].rectTransform.sizeDelta = new Vector2(120f, labelFontSize + 8f);
+                }
+            }
+
+            RepositionSlots(settings);
+        }
+
+        public Vector2 GetEditHitSize()
+        {
+            float w = Mathf.Max(180f, _cachedContentWidth + 32f);
+            float h = _rootRect != null ? Mathf.Max(40f, _rootRect.sizeDelta.y + 12f) : 48f;
+            return new Vector2(w, h);
+        }
+
+        public void Update(JudgementCounterSettings settings, bool isInGame, bool? enabledOverride = null, bool isEditing = false)
         {
             if (_rootObject == null || settings == null)
             {
                 return;
             }
 
-            bool effectiveEnabled = enabledOverride ?? settings.Enabled;
+            bool effectiveEnabled = isEditing ? settings.Enabled : (enabledOverride ?? settings.Enabled);
             if (_rootObject.activeSelf != effectiveEnabled)
             {
                 _rootObject.SetActive(effectiveEnabled);
@@ -338,10 +386,16 @@ namespace BetterAdofai.Modules.Display
             }
 
             float labelY = fontSize + 6f;
+            float minEdge = float.MaxValue;
+            float maxEdge = float.MinValue;
             for (int v = 0; v < visibleCount; v++)
             {
                 int idx = _visibleIndices[v];
                 float x = _slotPositions[idx];
+                float halfW = _slotWidths[idx] * 0.5f;
+                if (x - halfW < minEdge) minEdge = x - halfW;
+                if (x + halfW > maxEdge) maxEdge = x + halfW;
+
                 _countTexts[idx].rectTransform.anchoredPosition = new Vector2(x, 0f);
 
                 if (_labelTexts[idx] != null)
@@ -349,6 +403,8 @@ namespace BetterAdofai.Modules.Display
                     _labelTexts[idx].rectTransform.anchoredPosition = new Vector2(x, labelY);
                 }
             }
+
+            _cachedContentWidth = maxEdge > minEdge ? (maxEdge - minEdge) : 180f;
         }
 
         public void Destroy()
@@ -363,7 +419,11 @@ namespace BetterAdofai.Modules.Display
             {
                 UnityEngine.Object.Destroy(_rootObject);
                 _rootObject = null;
+                _rootRect = null;
             }
+
+            EditBox = null;
+            ResizeHandle = null;
 
             for (int i = 0; i < Slots.Length; i++)
             {

@@ -491,6 +491,7 @@ namespace BetterAdofai.Modules.Replay
         private static bool _hideHudForCapture;
         private static bool _showDisplayMetrics = true;
         private static bool _showJudgementCounter = true;
+        private static bool _showComboCounter = true;
         private static float _launchTimeoutAt;
         private static double _manualPausedSongPos;
         private static bool _isLoadingYouTubeStream;
@@ -523,6 +524,7 @@ namespace BetterAdofai.Modules.Replay
         public static bool HideHud => _hideHudForCapture;
         public static bool ShowDisplayMetrics => _showDisplayMetrics;
         public static bool ShowJudgementCounter => _showJudgementCounter;
+        public static bool ShowComboCounter => _showComboCounter;
         public static ReplayData CurrentReplay => _currentReplay;
         public static ReplayGhostOverlay Ghost => GhostOverlay;
         internal static ReplayOriginContext ReturnOrigin => _returnOrigin;
@@ -660,6 +662,7 @@ namespace BetterAdofai.Modules.Replay
             var settings = ReplayModule.CurrentSettings;
             _showDisplayMetrics = videoJob != null ? videoJob.ShowDisplay : (settings == null || settings.DefaultShowDisplayInReplay);
             _showJudgementCounter = videoJob != null ? videoJob.ShowJudgement : (settings == null || settings.DefaultShowJudgementInReplay);
+            _showComboCounter = videoJob != null ? videoJob.ShowDisplay : (settings == null || settings.DefaultShowComboInReplay);
             _hideHudForCapture = videoJob != null;
             _playbackSpeed = 1f;
             _isPaused = false;
@@ -1197,6 +1200,12 @@ namespace BetterAdofai.Modules.Replay
         public static void ToggleJudgementCounter()
         {
             _showJudgementCounter = !_showJudgementCounter;
+            ApplyDisplayOverrides();
+        }
+
+        public static void ToggleComboCounter()
+        {
+            _showComboCounter = !_showComboCounter;
             ApplyDisplayOverrides();
         }
 
@@ -1798,6 +1807,7 @@ namespace BetterAdofai.Modules.Replay
 
             DisplayModule.ReplayMetricsOverride = null;
             DisplayModule.ReplayJudgementOverride = null;
+            DisplayModule.ReplayComboOverride = null;
             GhostOverlay.Destroy();
             CleanupTempEmbeddedLevel();
 
@@ -3019,6 +3029,7 @@ namespace BetterAdofai.Modules.Replay
         {
             DisplayModule.ReplayMetricsOverride = _showDisplayMetrics;
             DisplayModule.ReplayJudgementOverride = _showJudgementCounter;
+            DisplayModule.ReplayComboOverride = _showComboCounter;
         }
 
         private static void RebuildMistakesUpToSeq(scrController ctrl, int seqId)

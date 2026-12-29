@@ -26,6 +26,7 @@ namespace BetterAdofai.UI
         private float _cachedHue = -1f;
         private bool _draggingSv;
         private bool _draggingHue;
+        private bool _hasUncommittedDrag;
         private string _hexBuffer = "#FFFFFF";
 
         private Texture2D _svTex;
@@ -45,17 +46,39 @@ namespace BetterAdofai.UI
                 return;
             }
 
+            CommitPendingHistory();
             _activeId = id;
             _draggingSv = false;
             _draggingHue = false;
+            _hasUncommittedDrag = false;
             LoadFromHex(currentHex);
         }
 
         public void Close()
         {
+            CommitPendingHistory();
             _activeId = null;
             _draggingSv = false;
             _draggingHue = false;
+            _hasUncommittedDrag = false;
+        }
+
+        private void CommitPendingHistory()
+        {
+            if (_hasUncommittedDrag && !string.IsNullOrEmpty(_hexBuffer))
+            {
+                RecordRecent(_hexBuffer);
+                _hasUncommittedDrag = false;
+            }
+        }
+
+        private static void RecordRecent(string hex)
+        {
+            if (Main.General != null)
+            {
+                Main.General.RecordRecentColor(hex);
+                Main.SettingsUI?.OnSettingsChanged?.Invoke();
+            }
         }
 
         /// <summary>
@@ -81,10 +104,12 @@ namespace BetterAdofai.UI
             GUI.DrawTexture(svRect, _svTex, ScaleMode.StretchToFill);
             DrawRectBorder(svRect, new Color(1f, 1f, 1f, 0.22f));
 
+            bool wasDragging = _draggingSv || _draggingHue;
             if (HandleSquareDrag(svRect, ref _draggingSv, out float normX, out float normY))
             {
                 _s = normX;
                 _v = 1f - normY;
+                _hasUncommittedDrag = true;
                 changed = true;
             }
 
@@ -100,7 +125,13 @@ namespace BetterAdofai.UI
             if (HandleSquareDrag(hueRect, ref _draggingHue, out _, out float hueY))
             {
                 _h = Mathf.Clamp01(hueY);
+                _hasUncommittedDrag = true;
                 changed = true;
+            }
+
+            if (wasDragging && !_draggingSv && !_draggingHue && _hasUncommittedDrag)
+            {
+                CommitPendingHistory();
             }
 
             DrawHueIndicator(hueRect, _h);
@@ -129,6 +160,8 @@ namespace BetterAdofai.UI
                 if (TryParseStrictHex(nextHex, out Color parsed))
                 {
                     Color.RGBToHSV(parsed, out _h, out _s, out _v);
+                    RecordRecent(nextHex);
+                    _hasUncommittedDrag = false;
                     changed = true;
                 }
             }
@@ -157,6 +190,8 @@ namespace BetterAdofai.UI
                         {
                             Color.RGBToHSV(qColor, out _h, out _s, out _v);
                             _hexBuffer = qHex;
+                            RecordRecent(qHex);
+                            _hasUncommittedDrag = false;
                             changed = true;
                         }
                     }
@@ -165,6 +200,36 @@ namespace BetterAdofai.UI
                 GUILayout.FlexibleSpace();
                 GUILayout.EndHorizontal();
                 if (row == 0) GUILayout.Space(4f);
+            }
+
+            // 최근 사용한 색 (최대 6칸)
+            var recent = Main.General != null ? Main.General.RecentColors : null;
+            if (recent != null && recent.Count > 0)
+            {
+                GUILayout.Space(6f);
+                GUILayout.BeginHorizontal();
+                GUILayout.Label(Loc.T("color.recent"), theme.RowDesc, GUILayout.ExpandWidth(false));
+                GUILayout.Space(6f);
+                int count = Math.Min(recent.Count, GeneralSettings.MaxRecentColors);
+                for (int i = 0; i < count; i++)
+                {
+                    string rHex = recent[i];
+                    if (ColorUtility.TryParseHtmlString(rHex, out Color rColor))
+                    {
+                        Rect rRect = GUILayoutUtility.GetRect(20f, 18f, GUILayout.Width(20f), GUILayout.Height(18f));
+                        DrawFilledSwatch(rRect, rColor, theme.SwatchTexture);
+                        if (GUI.Button(rRect, GUIContent.none, GUIStyle.none))
+                        {
+                            Color.RGBToHSV(rColor, out _h, out _s, out _v);
+                            _hexBuffer = rHex;
+                            _hasUncommittedDrag = false;
+                            changed = true;
+                        }
+                        GUILayout.Space(4f);
+                    }
+                }
+                GUILayout.FlexibleSpace();
+                GUILayout.EndHorizontal();
             }
 
             GUILayout.FlexibleSpace();

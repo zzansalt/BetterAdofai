@@ -139,6 +139,7 @@
         <Compile Include="Modules\Display\DisplayModule.cs"/>
         <Compile Include="Modules\Display\DisplaySettings.cs"/>
         <Compile Include="Modules\Display\JudgementCounterView.cs"/>
+        <Compile Include="Modules\Display\ProgressBarView.cs"/>
         <Compile Include="Modules\Gameplay\GameplayModule.cs"/>
         <Compile Include="Modules\Gameplay\GameplaySettings.cs"/>
         <Compile Include="Modules\Replay\ReplayCompareView.cs"/>

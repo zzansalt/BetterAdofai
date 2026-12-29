@@ -184,6 +184,45 @@ namespace BetterAdofai.Modules.Display
         }
     }
 
+    public enum ProgressBarMode
+    {
+        Tile,
+        SongTime
+    }
+
+    public sealed class ProgressBarSettings
+    {
+        public bool Enabled { get; set; }
+        public ProgressBarMode Mode { get; set; } = ProgressBarMode.Tile;
+        public bool FullWidth { get; set; } = true;
+        public float Width { get; set; } = 720f;
+        public float Height { get; set; } = 6f;
+        public float OffsetX { get; set; }
+        public float OffsetY { get; set; }
+        public bool GradientEnabled { get; set; } = true;
+        public string FillColorHex { get; set; } = "#58A6FF";
+        public string EndColorHex { get; set; } = "#F06449";
+        public string BackgroundColorHex { get; set; } = "#14161D";
+        public float BackgroundAlpha { get; set; } = 0.72f;
+        public bool ShowPercentText { get; set; }
+
+        public void ResetDefaults()
+        {
+            Mode = ProgressBarMode.Tile;
+            FullWidth = true;
+            Width = 720f;
+            Height = 6f;
+            OffsetX = 0f;
+            OffsetY = 0f;
+            GradientEnabled = true;
+            FillColorHex = "#58A6FF";
+            EndColorHex = "#F06449";
+            BackgroundColorHex = "#14161D";
+            BackgroundAlpha = 0.72f;
+            ShowPercentText = false;
+        }
+    }
+
     public sealed class DisplaySettings : ModuleSettings
     {
         internal static readonly DisplayPreset[] Presets =
@@ -209,6 +248,7 @@ namespace BetterAdofai.Modules.Display
         public List<DisplayItem> Items { get; set; } = new List<DisplayItem>();
         public JudgementCounterSettings JudgementCounter { get; set; } = new JudgementCounterSettings();
         public ComboCounterSettings ComboCounter { get; set; } = new ComboCounterSettings();
+        public ProgressBarSettings ProgressBar { get; set; } = new ProgressBarSettings();
 
         public void EnsureDefaultPresets()
         {
@@ -220,6 +260,11 @@ namespace BetterAdofai.Modules.Display
             if (ComboCounter == null)
             {
                 ComboCounter = new ComboCounterSettings();
+            }
+
+            if (ProgressBar == null)
+            {
+                ProgressBar = new ProgressBarSettings();
             }
 
             if (PresetsInitialized)

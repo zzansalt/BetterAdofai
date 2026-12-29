@@ -79,7 +79,8 @@ namespace BetterAdofai.Modules.Display
         {
             "display.subtab.metrics",
             "display.subtab.judgement",
-            "display.subtab.combo"
+            "display.subtab.combo",
+            "display.subtab.progress_bar"
         };
 
         private static readonly string[] PartialColorSwatches =
@@ -95,6 +96,7 @@ namespace BetterAdofai.Modules.Display
         public static bool IsEditingOverlay { get; internal set; }
         public static bool? ReplayMetricsOverride { get; internal set; }
         public static bool? ReplayJudgementOverride { get; internal set; }
+        public static bool? ReplayComboOverride { get; internal set; }
         public override string DisplayName => Loc.T("display.name");
         public override string Description => Loc.T("display.desc");
         public override ModuleCategory Category => ModuleCategory.Visual;
@@ -103,6 +105,7 @@ namespace BetterAdofai.Modules.Display
         private readonly DisplayLayoutEditor _editor = new DisplayLayoutEditor();
         private readonly JudgementCounterView _judgementCounter = new JudgementCounterView();
         private readonly ComboCounterView _comboCounter = new ComboCounterView();
+        private readonly ProgressBarView _progressBar = new ProgressBarView();
         private readonly List<DisplayView> _views = new List<DisplayView>();
         private readonly HashSet<int> _expandedIndices = new HashSet<int>();
         private readonly Dictionary<string, string> _floatInputBuffers = new Dictionary<string, string>();
@@ -135,6 +138,7 @@ namespace BetterAdofai.Modules.Display
             _editor.Exit(false, OverlayRoot, _views, MarkViewsDirty);
             _judgementCounter.Destroy();
             _comboCounter.Destroy();
+            _progressBar.Destroy();
             ReleaseComboGradientTexture();
             ClearViews();
         }
@@ -157,7 +161,8 @@ namespace BetterAdofai.Modules.Display
                 _data.IsInGame,
                 _data.TotalTiles,
                 deltaTime,
-                isEditing: _editor.IsEditing);
+                isEditing: _editor.IsEditing,
+                enabledOverride: ReplayComboOverride);
             _data.SetComboValues(_comboCounter.CurrentCombo, _comboCounter.MaxCombo);
 
             bool shouldShowOverlay = _editor.IsEditing || !Settings.OnlyInGame || _data.IsInGame;
@@ -194,7 +199,8 @@ namespace BetterAdofai.Modules.Display
                 }
             }
 
-            _judgementCounter.Update(Settings.JudgementCounter, _data.IsInGame, ReplayJudgementOverride);
+            _judgementCounter.Update(Settings.JudgementCounter, _data.IsInGame, ReplayJudgementOverride, isEditing: _editor.IsEditing);
+            _progressBar.Update(Settings.ProgressBar, _data, deltaTime, isEditing: _editor.IsEditing);
 
             if (_editor.IsEditing)
             {
@@ -245,8 +251,11 @@ namespace BetterAdofai.Modules.Display
                 case 1:
                     DrawJudgementCounterTab(ui, theme);
                     break;
-                default:
+                case 2:
                     DrawComboTab(ui, theme);
+                    break;
+                default:
+                    DrawProgressBarTab(ui, theme);
                     break;
             }
             GUILayout.EndVertical();
@@ -259,6 +268,7 @@ namespace BetterAdofai.Modules.Display
                 case 0: return Settings.MetricsEnabled;
                 case 1: return Settings.JudgementCounter != null && Settings.JudgementCounter.Enabled;
                 case 2: return Settings.ComboCounter != null && Settings.ComboCounter.Enabled;
+                case 3: return Settings.ProgressBar != null && Settings.ProgressBar.Enabled;
                 default: return false;
             }
         }
@@ -348,6 +358,20 @@ namespace BetterAdofai.Modules.Display
                 jc.Enabled = enabled;
                 _viewsDirty = true;
             }
+
+            GUILayout.Space(2f);
+            GUILayout.BeginHorizontal();
+            GUI.enabled = OverlayRoot != null && jc.Enabled;
+            if (GUILayout.Button(
+                _editor.IsEditing ? Loc.T("display.edit_pos_close") : Loc.T("display.edit_pos_open"),
+                theme.ButtonOn))
+            {
+                ToggleLayoutEditor();
+            }
+            GUI.enabled = true;
+            GUILayout.FlexibleSpace();
+            GUILayout.EndHorizontal();
+            GUILayout.Space(4f);
 
             bool showLabels = jc.ShowLabels;
             if (ui.ToggleRow(Loc.T("display.judge.show_labels"), Loc.T("display.judge.show_labels_desc"), ref showLabels))
@@ -655,6 +679,157 @@ namespace BetterAdofai.Modules.Display
             {
                 cc.ResetDefaults();
                 _floatInputBuffers.Clear();
+                _viewsDirty = true;
+            }
+            GUILayout.EndHorizontal();
+        }
+
+        private void DrawProgressBarTab(SettingsWindow ui, SettingsTheme theme)
+        {
+            var pb = Settings.ProgressBar;
+            float labelWidth = GetLabelWidth();
+
+            bool enabled = pb.Enabled;
+            if (ui.ToggleRow(Loc.T("display.pbar.enabled"), Loc.T("display.pbar.enabled_desc"), ref enabled))
+            {
+                pb.Enabled = enabled;
+                _viewsDirty = true;
+            }
+
+            ui.BeginRow(Loc.T("display.pbar.mode"), Loc.T("display.pbar.mode_desc"));
+            if (GUILayout.Button(Loc.T("display.pbar.mode_tile"), pb.Mode == ProgressBarMode.Tile ? theme.SegOn : theme.SegOff))
+            {
+                pb.Mode = ProgressBarMode.Tile;
+            }
+            if (GUILayout.Button(Loc.T("display.pbar.mode_time"), pb.Mode == ProgressBarMode.SongTime ? theme.SegOn : theme.SegOff))
+            {
+                pb.Mode = ProgressBarMode.SongTime;
+            }
+            ui.EndRow();
+
+            bool fullWidth = pb.FullWidth;
+            if (ui.ToggleRow(Loc.T("display.pbar.full_width"), Loc.T("display.pbar.full_width_desc"), ref fullWidth))
+            {
+                pb.FullWidth = fullWidth;
+                _viewsDirty = true;
+            }
+
+            bool showPct = pb.ShowPercentText;
+            if (ui.ToggleRow(Loc.T("display.pbar.show_percent"), Loc.T("display.pbar.show_percent_desc"), ref showPct))
+            {
+                pb.ShowPercentText = showPct;
+                _viewsDirty = true;
+            }
+
+            GUILayout.Box(GUIContent.none, theme.Divider, GUILayout.ExpandWidth(true));
+            GUILayout.Label(Loc.T("display.combo.color_section"), theme.SectionLabel);
+            GUILayout.Space(2f);
+
+            bool gradEnabled = pb.GradientEnabled;
+            if (ui.ToggleRow(Loc.T("display.pbar.gradient"), Loc.T("display.pbar.gradient_desc"), ref gradEnabled))
+            {
+                pb.GradientEnabled = gradEnabled;
+            }
+
+            GUILayout.BeginHorizontal();
+            GUILayout.Label(Loc.T("display.pbar.fill_color"), theme.RowName, GUILayout.Width(labelWidth));
+            if (ui.ColorSwatch(ParseColor(pb.FillColorHex), 18f, clickable: true))
+            {
+                ui.ColorPicker.Toggle("pbar_fill", pb.FillColorHex);
+            }
+            string fillHex = GUILayout.TextField(pb.FillColorHex ?? "#58A6FF", theme.InputField, GUILayout.Width(84f));
+            if (fillHex != pb.FillColorHex) pb.FillColorHex = fillHex;
+
+            if (pb.GradientEnabled)
+            {
+                GUILayout.Space(10f);
+                GUILayout.Label("→", theme.RowDesc, GUILayout.ExpandWidth(false));
+                GUILayout.Space(6f);
+                if (ui.ColorSwatch(ParseColor(pb.EndColorHex), 18f, clickable: true))
+                {
+                    ui.ColorPicker.Toggle("pbar_end", pb.EndColorHex);
+                }
+                string endHex = GUILayout.TextField(pb.EndColorHex ?? "#F06449", theme.InputField, GUILayout.Width(84f));
+                if (endHex != pb.EndColorHex) pb.EndColorHex = endHex;
+            }
+            GUILayout.FlexibleSpace();
+            GUILayout.EndHorizontal();
+
+            string pickedFill = pb.FillColorHex;
+            if (ui.ColorPicker.DrawIfOpen("pbar_fill", theme, ref pickedFill)) pb.FillColorHex = pickedFill;
+            string pickedEnd = pb.EndColorHex;
+            if (ui.ColorPicker.DrawIfOpen("pbar_end", theme, ref pickedEnd)) pb.EndColorHex = pickedEnd;
+
+            GUILayout.Space(4f);
+            GUILayout.BeginHorizontal();
+            GUILayout.Label(Loc.T("display.pbar.bg_color"), theme.RowName, GUILayout.Width(labelWidth));
+            if (ui.ColorSwatch(ParseColor(pb.BackgroundColorHex), 18f, clickable: true))
+            {
+                ui.ColorPicker.Toggle("pbar_bg", pb.BackgroundColorHex);
+            }
+            string bgHex = GUILayout.TextField(pb.BackgroundColorHex ?? "#14161D", theme.InputField, GUILayout.Width(84f));
+            if (bgHex != pb.BackgroundColorHex) pb.BackgroundColorHex = bgHex;
+
+            GUILayout.Space(12f);
+            GUILayout.Label(Loc.T("display.pbar.bg_alpha"), theme.RowDesc, GUILayout.ExpandWidth(false));
+            GUILayout.BeginVertical();
+            GUILayout.Space(8f);
+            float nextAlpha = GUILayout.HorizontalSlider(Mathf.Clamp01(pb.BackgroundAlpha), 0f, 1f, GUILayout.Width(100f));
+            GUILayout.EndVertical();
+            GUILayout.Label(Mathf.RoundToInt(nextAlpha * 100f) + "%", theme.Value, GUILayout.Width(42f));
+            if (!Mathf.Approximately(nextAlpha, pb.BackgroundAlpha))
+            {
+                pb.BackgroundAlpha = nextAlpha;
+            }
+            GUILayout.FlexibleSpace();
+            GUILayout.EndHorizontal();
+
+            string pickedBg = pb.BackgroundColorHex;
+            if (ui.ColorPicker.DrawIfOpen("pbar_bg", theme, ref pickedBg)) pb.BackgroundColorHex = pickedBg;
+
+            GUILayout.Box(GUIContent.none, theme.Divider, GUILayout.ExpandWidth(true));
+            GUILayout.Label(Loc.T("display.section.layout_style"), theme.SectionLabel);
+            GUILayout.Space(2f);
+
+            float nextHeight = DrawFloatField(theme, "pb_h", Loc.T("display.pbar.height"), pb.Height, 2f, 24f, labelWidth);
+            if (!Mathf.Approximately(nextHeight, pb.Height))
+            {
+                pb.Height = Mathf.Clamp(nextHeight, 2f, 24f);
+                _viewsDirty = true;
+            }
+
+            if (!pb.FullWidth)
+            {
+                float nextWidth = DrawFloatField(theme, "pb_w", Loc.T("display.pbar.width"), pb.Width, 160f, 1920f, labelWidth);
+                if (!Mathf.Approximately(nextWidth, pb.Width))
+                {
+                    pb.Width = Mathf.Clamp(nextWidth, 160f, 1920f);
+                    _viewsDirty = true;
+                }
+
+                float nextX = DrawFloatField(theme, "pb_x", Loc.T("display.item.offset_x"), pb.OffsetX, -960f, 960f, labelWidth);
+                if (!Mathf.Approximately(nextX, pb.OffsetX))
+                {
+                    pb.OffsetX = nextX;
+                    _viewsDirty = true;
+                }
+            }
+
+            float nextY = DrawFloatField(theme, "pb_y", Loc.T("display.item.offset_y"), pb.OffsetY, -540f, 0f, labelWidth);
+            if (!Mathf.Approximately(nextY, pb.OffsetY))
+            {
+                pb.OffsetY = Mathf.Clamp(nextY, -540f, 0f);
+                _viewsDirty = true;
+            }
+
+            GUILayout.Space(4f);
+            GUILayout.BeginHorizontal();
+            GUILayout.FlexibleSpace();
+            if (GUILayout.Button(Loc.T("common.default"), theme.Button))
+            {
+                pb.ResetDefaults();
+                _floatInputBuffers.Clear();
+                ui.ColorPicker.Close();
                 _viewsDirty = true;
             }
             GUILayout.EndHorizontal();
@@ -997,7 +1172,9 @@ namespace BetterAdofai.Modules.Display
                     _views,
                     FontManager.GetTmpFont(GetGlobalFontId()),
                     Settings.ComboCounter,
-                    _comboCounter);
+                    _comboCounter,
+                    Settings.JudgementCounter,
+                    _judgementCounter);
             }
         }
 
@@ -1186,6 +1363,7 @@ namespace BetterAdofai.Modules.Display
 
             _judgementCounter.Rebuild(OverlayRoot, Settings.JudgementCounter, globalFont);
             _comboCounter.Rebuild(OverlayRoot, Settings.ComboCounter, globalFont);
+            _progressBar.Rebuild(OverlayRoot, Settings.ProgressBar, globalFont);
             _editor.OnViewsRebuilt();
         }
 

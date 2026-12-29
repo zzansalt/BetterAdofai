@@ -146,7 +146,7 @@ namespace BetterAdofai.Modules.Display
         /// <summary>
         /// 매 프레임 판정 이력에서 콤보를 갱신하고, 0 포함 상시 표시·그라데이션 색상·애니메이션을 적용합니다.
         /// </summary>
-        public void Update(ComboCounterSettings settings, bool isInGame, int totalTiles, float deltaTime, bool isEditing)
+        public void Update(ComboCounterSettings settings, bool isInGame, int totalTiles, float deltaTime, bool isEditing, bool? enabledOverride = null)
         {
             if (settings == null)
             {
@@ -161,7 +161,7 @@ namespace BetterAdofai.Modules.Display
                 return;
             }
 
-            bool visible = settings.Enabled;
+            bool visible = isEditing ? settings.Enabled : (enabledOverride ?? settings.Enabled);
             if (_rootObject.activeSelf != visible)
             {
                 _rootObject.SetActive(visible);

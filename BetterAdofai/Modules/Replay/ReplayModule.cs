@@ -183,6 +183,12 @@ namespace BetterAdofai.Modules.Replay
                 Settings.DefaultShowJudgementInReplay = showJudge;
             }
 
+            bool showCombo = Settings.DefaultShowComboInReplay;
+            if (ui.ToggleRow(Loc.T("replay.default_combo"), Loc.T("replay.default_combo_desc"), ref showCombo))
+            {
+                Settings.DefaultShowComboInReplay = showCombo;
+            }
+
             if (_ffmpegPathBuffer == null)
             {
                 _ffmpegPathBuffer = Settings.FfmpegPath ?? string.Empty;
