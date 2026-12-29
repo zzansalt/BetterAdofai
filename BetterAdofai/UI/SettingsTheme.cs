@@ -29,7 +29,9 @@ namespace BetterAdofai.UI
         public GUIStyle Divider { get; private set; }
         public GUIStyle SectionLabel { get; private set; }
         public GUIStyle RowName { get; private set; }
+        public GUIStyle RowNameDim { get; private set; }
         public GUIStyle RowDesc { get; private set; }
+        public GUIStyle BetaBadge { get; private set; }
         public GUIStyle Value { get; private set; }
         public GUIStyle TabOn { get; private set; }
         public GUIStyle TabOff { get; private set; }
@@ -39,6 +41,7 @@ namespace BetterAdofai.UI
         public GUIStyle SegOff { get; private set; }
         public GUIStyle Button { get; private set; }
         public GUIStyle ButtonOn { get; private set; }
+        public GUIStyle SmallButton { get; private set; }
         public GUIStyle DangerButton { get; private set; }
         public GUIStyle ListOn { get; private set; }
         public GUIStyle ListOff { get; private set; }
@@ -85,6 +88,10 @@ namespace BetterAdofai.UI
             Color dangerBorder = new Color(0.90f, 0.34f, 0.36f, 0.40f);
             Color dangerText = new Color(0.95f, 0.52f, 0.54f, 1f);
 
+            Color betaBg = new Color(0.21f, 0.165f, 0.085f, 1f);
+            Color betaBorder = new Color(0.94f, 0.72f, 0.30f, 0.45f);
+            Color betaText = new Color(0.96f, 0.78f, 0.38f, 1f);
+
             // Nested radius: Panel 12 -> Inset 8 -> Card/Control 6~8
             TabBar = MakeBoxStyle(insetBg, hairlineSoft, 10, 4, 4, new RectOffset(4, 4, 0, 8));
             SubTabBar = MakeBoxStyle(insetBg, hairline, 10, 4, 4, new RectOffset(0, 0, 4, 4));
@@ -119,6 +126,9 @@ namespace BetterAdofai.UI
             };
             RowName.normal.textColor = textPrimary;
 
+            RowNameDim = new GUIStyle(RowName);
+            RowNameDim.normal.textColor = textSecondary;
+
             WarningTitle = new GUIStyle(RowName);
             WarningTitle.normal.textColor = dangerText;
 
@@ -129,6 +139,18 @@ namespace BetterAdofai.UI
                 wordWrap = true
             };
             RowDesc.normal.textColor = textSecondary;
+
+            BetaBadge = new GUIStyle(GUI.skin.label)
+            {
+                fontSize = Mathf.Max(9, clampedSize - 4),
+                fontStyle = FontStyle.Normal,
+                alignment = TextAnchor.MiddleCenter,
+                padding = new RectOffset(6, 6, 2, 2),
+                margin = new RectOffset(4, 0, 2, 0),
+                border = new RectOffset(6, 6, 6, 6)
+            };
+            BetaBadge.normal.background = MakeRoundedTexture(betaBg, 5, betaBorder, 1f);
+            BetaBadge.normal.textColor = betaText;
 
             Value = new GUIStyle(GUI.skin.label)
             {
@@ -155,6 +177,7 @@ namespace BetterAdofai.UI
 
             Button = MakeButtonStyle(controlBg, textPrimary, hairlineControl, 1f, 8, btnSize, 12, 6);
             ButtonOn = MakeButtonStyle(accent, onAccentText, Color.clear, 0f, 8, btnSize, 14, 6);
+            SmallButton = MakeButtonStyle(controlBg, textPrimary, hairlineControl, 1f, 6, Mathf.Max(10, btnSize - 1), 8, 4);
             DangerButton = MakeButtonStyle(dangerBg, dangerText, dangerBorder, 1f, 8, btnSize, 12, 6);
 
             int listFontSize = clampedSize + 1;
@@ -213,9 +236,9 @@ namespace BetterAdofai.UI
             {
                 GUIStyle[] allStyles =
                 {
-                    SectionLabel, RowName, WarningTitle, RowDesc, Value,
+                    SectionLabel, RowName, RowNameDim, WarningTitle, RowDesc, BetaBadge, Value,
                     TabOn, TabOff, SubTabOn, SubTabOff, PillOn, PillOff, SegOn, SegOff,
-                    Button, ButtonOn, DangerButton, ListOn, ListOff, InputPlaceholder
+                    Button, ButtonOn, SmallButton, DangerButton, ListOn, ListOff, InputPlaceholder
                 };
 
                 for (int i = 0; i < allStyles.Length; i++)

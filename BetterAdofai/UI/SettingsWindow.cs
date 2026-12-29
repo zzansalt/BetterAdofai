@@ -78,11 +78,23 @@ namespace BetterAdofai.UI
             }
         }
 
-        public void BeginRow(string name, string desc = null)
+        public void BeginRow(string name, string desc = null, string badge = null, bool dimmed = false)
         {
             GUILayout.BeginHorizontal();
             GUILayout.BeginVertical();
-            GUILayout.Label(name, _theme.RowName);
+            GUIStyle nameStyle = dimmed ? _theme.RowNameDim : _theme.RowName;
+            if (!string.IsNullOrEmpty(badge))
+            {
+                GUILayout.BeginHorizontal();
+                GUILayout.Label(name, nameStyle, GUILayout.ExpandWidth(false));
+                GUILayout.Label(badge, _theme.BetaBadge, GUILayout.ExpandWidth(false));
+                GUILayout.FlexibleSpace();
+                GUILayout.EndHorizontal();
+            }
+            else
+            {
+                GUILayout.Label(name, nameStyle);
+            }
             if (!string.IsNullOrEmpty(desc))
             {
                 GUILayout.Label(desc, _theme.RowDesc);
@@ -413,7 +425,7 @@ namespace BetterAdofai.UI
                 bool expanded = _expandedModules.Contains(module.Id);
 
                 GUILayout.BeginVertical(_theme.Section);
-                BeginRow(module.DisplayName, module.Description);
+                BeginRow(module.DisplayName, module.Description, module.Badge, dimmed: !module.AlwaysEnabled && !module.IsEnabled);
 
                 if (!module.AlwaysEnabled)
                 {

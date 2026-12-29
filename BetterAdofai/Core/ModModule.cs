@@ -17,6 +17,7 @@ namespace BetterAdofai.Core
         public virtual string Id => GetType().Name;
         public abstract string DisplayName { get; }
         public virtual string Description => string.Empty;
+        public virtual string Badge => null;
         public virtual ModuleCategory Category => ModuleCategory.General;
         public virtual int Priority => 0;
         public virtual bool AlwaysEnabled => false;

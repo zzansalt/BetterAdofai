@@ -23,6 +23,7 @@ namespace BetterAdofai.Modules.Replay
 
         public override string DisplayName => Loc.T("replay.name");
         public override string Description => Loc.T("replay.desc");
+        public override string Badge => "BETA";
         public override ModuleCategory Category => ModuleCategory.Gameplay;
         public override int Priority => 10;
 
