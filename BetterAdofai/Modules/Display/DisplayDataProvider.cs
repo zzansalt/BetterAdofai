@@ -74,10 +74,19 @@ namespace BetterAdofai.Modules.Display
 
         public int Kps { get; private set; }
         public double KpsSmoothed { get; private set; }
+        public double Tps { get; private set; }
         public int Fps { get; private set; }
         public double FpsExact { get; private set; }
         public float AccuracyPercent { get; private set; } = 100f;
         public float XAccuracyPercent { get; private set; } = 100f;
+        public int Combo { get; private set; }
+        public int MaxCombo { get; private set; }
+
+        public void SetComboValues(int combo, int maxCombo)
+        {
+            Combo = combo;
+            MaxCombo = maxCombo;
+        }
 
         public void Update(float deltaTime)
         {
@@ -144,6 +153,7 @@ namespace BetterAdofai.Modules.Display
                 double floorSpeed = floor != null ? floor.speed : 1d;
                 TileBpm = SongBpm * floorSpeed * SpeedMultiplier;
                 CurrentBpm = ComputeCurrentBpm(floor, TileBpm);
+                Tps = CurrentBpm / 60d;
 
                 AccuracyPercent = 100f;
                 XAccuracyPercent = 100f;
@@ -164,6 +174,7 @@ namespace BetterAdofai.Modules.Display
                 _hadStartedRun = false;
                 TileBpm = SongBpm * SpeedMultiplier;
                 CurrentBpm = TileBpm;
+                Tps = CurrentBpm / 60d;
                 AccuracyPercent = 100f;
                 XAccuracyPercent = 100f;
             }
@@ -252,6 +263,7 @@ namespace BetterAdofai.Modules.Display
             }
 
             _buffer.Clear();
+            int openColorTags = 0;
             int i = 0;
             while (i < template.Length)
             {
@@ -262,6 +274,13 @@ namespace BetterAdofai.Modules.Display
                     if (close > i + 1)
                     {
                         string token = template.Substring(i + 1, close - i - 1);
+                        if (TryResolveColorTag(token, ref openColorTags, out string colorTag))
+                        {
+                            _buffer.Append(colorTag);
+                            i = close + 1;
+                            continue;
+                        }
+
                         if (TryResolveToken(token, out string value))
                         {
                             _buffer.Append(value);
@@ -275,7 +294,112 @@ namespace BetterAdofai.Modules.Display
                 i++;
             }
 
+            while (openColorTags > 0)
+            {
+                _buffer.Append("</color>");
+                openColorTags--;
+            }
+
             return _buffer.ToString();
+        }
+
+        /// <summary>
+        /// 템플릿에서 인라인 색상 태그({#RRGGBB}, {#RGB}, {/})를 제거한 순수 문자열을 반환합니다.
+        /// </summary>
+        public static string StripColorTags(string template)
+        {
+            if (string.IsNullOrEmpty(template))
+            {
+                return string.Empty;
+            }
+
+            var sb = new StringBuilder(template.Length);
+            int i = 0;
+            while (i < template.Length)
+            {
+                if (template[i] == '{')
+                {
+                    int close = template.IndexOf('}', i + 1);
+                    if (close > i + 1)
+                    {
+                        string token = template.Substring(i + 1, close - i - 1).Trim();
+                        if (token == "/" || token.Equals("/color", StringComparison.OrdinalIgnoreCase) || IsValidColorHexToken(token))
+                        {
+                            i = close + 1;
+                            continue;
+                        }
+                    }
+                }
+
+                sb.Append(template[i]);
+                i++;
+            }
+
+            return sb.ToString();
+        }
+
+        private static bool TryResolveColorTag(string token, ref int openColorTags, out string tag)
+        {
+            string trimmed = token.Trim();
+            if (trimmed == "/" || trimmed.Equals("/color", StringComparison.OrdinalIgnoreCase))
+            {
+                if (openColorTags > 0)
+                {
+                    openColorTags--;
+                    tag = "</color>";
+                }
+                else
+                {
+                    tag = string.Empty;
+                }
+                return true;
+            }
+
+            if (IsValidColorHexToken(trimmed))
+            {
+                string hex = trimmed.StartsWith("#", StringComparison.Ordinal)
+                    ? trimmed
+                    : trimmed.Substring(6).Trim();
+                openColorTags++;
+                tag = "<color=" + hex + ">";
+                return true;
+            }
+
+            tag = null;
+            return false;
+        }
+
+        private static bool IsValidColorHexToken(string trimmed)
+        {
+            string hex = trimmed;
+            if (trimmed.StartsWith("color:", StringComparison.OrdinalIgnoreCase))
+            {
+                hex = trimmed.Substring(6).Trim();
+            }
+
+            if (string.IsNullOrEmpty(hex) || hex[0] != '#')
+            {
+                return false;
+            }
+
+            if (hex.Length != 4 && hex.Length != 7 && hex.Length != 9)
+            {
+                return false;
+            }
+
+            for (int i = 1; i < hex.Length; i++)
+            {
+                char c = hex[i];
+                bool isHex = (c >= '0' && c <= '9') ||
+                             (c >= 'a' && c <= 'f') ||
+                             (c >= 'A' && c <= 'F');
+                if (!isHex)
+                {
+                    return false;
+                }
+            }
+
+            return true;
         }
 
         private void UpdateKps(float dt)
@@ -668,15 +792,15 @@ namespace BetterAdofai.Modules.Display
                     value = FullAttempt.ToString(CultureInfo.InvariantCulture);
                     return true;
                 case "bpm":
-                    value = FormatNumber(SongBpm, decimals, "0.##");
+                    value = FormatNumber(SongBpm, decimals, "0");
                     return true;
                 case "cbpm":
-                    value = FormatNumber(CurrentBpm, decimals, "0.##");
+                    value = FormatNumber(CurrentBpm, decimals, "0");
                     return true;
                 case "tbpm":
                 case "tilebpm":
                 case "tile_bpm":
-                    value = FormatNumber(TileBpm, decimals, "0.##");
+                    value = FormatNumber(TileBpm, decimals, "0");
                     return true;
                 case "speed":
                     value = FormatNumber(SpeedMultiplier, decimals, "0.##");
@@ -685,6 +809,9 @@ namespace BetterAdofai.Modules.Display
                     value = decimals.HasValue && decimals.Value > 0
                         ? FormatNumber(KpsSmoothed, decimals, "0.00")
                         : FormatNumber(Kps, decimals, "0");
+                    return true;
+                case "tps":
+                    value = FormatNumber(Tps, decimals, "0");
                     return true;
                 case "fps":
                     value = decimals.HasValue && decimals.Value > 0
@@ -696,6 +823,12 @@ namespace BetterAdofai.Modules.Display
                     return true;
                 case "xacc":
                     value = FormatNumber(XAccuracyPercent, decimals, "0.00");
+                    return true;
+                case "combo":
+                    value = Combo.ToString(CultureInfo.InvariantCulture);
+                    return true;
+                case "max_combo":
+                    value = MaxCombo.ToString(CultureInfo.InvariantCulture);
                     return true;
                 default:
                     value = null;

@@ -42,28 +42,28 @@ namespace BetterAdofai.Modules.Display
     }
 
     /// <summary>
-    /// 화면 하단 판정 표시 아래에 최대 10개 판정별 횟수를 나란히 표시하는 UGUI 카운터.
+    /// 화면 하단 판정 표시 아래에 최대 11개 판정별 횟수를 나란히 표시하는 UGUI 카운터.
     /// 하단 판정 바와 동일한 방향(좌: 빠름 / 우: 느림):
-    /// 과부하, 빠름!!, 빠름!, 빠름, 정확, 절대 정확, 느림, 느림!, 느림!!, 놓침
+    /// 기본: 과부하, 빠름!!, 빠름!, 빠름, 정확, 느림, 느림!, 느림!!, 놓침
+    /// 절대 정확 분리 시: 과부하, 빠름!!, 빠름!, 빠름, 정확-, 절대 정확, 정확+, 느림, 느림!, 느림!!, 놓침
     /// </summary>
     internal sealed class JudgementCounterView
     {
-        internal const int SlotCount = 10;
-        private const int PerfectSlotIndex = 4;
-        private const int XPerfectSlotIndex = 5;
+        internal const int SlotCount = 11;
+        internal const int CenterSlotIndex = 5;
 
         private readonly struct SlotSpec
         {
             public readonly string LabelKey;
             public readonly HitMargin ColorMargin;
-            public readonly bool UseXPerfectColor;
+            public readonly bool IsCenterSlot;
             public readonly Color FallbackColor;
 
-            public SlotSpec(string labelKey, HitMargin colorMargin, string fallbackHex, bool useXPerfectColor = false)
+            public SlotSpec(string labelKey, HitMargin colorMargin, string fallbackHex, bool isCenterSlot = false)
             {
                 LabelKey = labelKey;
                 ColorMargin = colorMargin;
-                UseXPerfectColor = useXPerfectColor;
+                IsCenterSlot = isCenterSlot;
                 FallbackColor = ColorUtility.TryParseHtmlString(fallbackHex, out Color c) ? c : Color.white;
             }
         }
@@ -74,21 +74,34 @@ namespace BetterAdofai.Modules.Display
             new SlotSpec("display.judge.too_early", HitMargin.TooEarly, "#ED3E3E"),
             new SlotSpec("display.judge.very_early", HitMargin.VeryEarly, "#FF6F4E"),
             new SlotSpec("display.judge.early", HitMargin.EarlyPerfect, "#D6FF4E"),
-            new SlotSpec("display.judge.perfect", HitMargin.PerfectMinus, "#62FF4E"),
-            new SlotSpec("display.judge.xperfect", HitMargin.XPerfect, "#4EF2FF", useXPerfectColor: true),
+            new SlotSpec("display.judge.perfect_minus", HitMargin.PerfectMinus, "#62FF4E"),
+            new SlotSpec("display.judge.perfect", HitMargin.XPerfect, "#62FF4E", isCenterSlot: true),
+            new SlotSpec("display.judge.perfect_plus", HitMargin.PerfectPlus, "#62FF4E"),
             new SlotSpec("display.judge.late", HitMargin.LatePerfect, "#D6FF4E"),
             new SlotSpec("display.judge.very_late", HitMargin.VeryLate, "#FF6F4E"),
             new SlotSpec("display.judge.too_late", HitMargin.TooLate, "#ED3E3E"),
             new SlotSpec("display.judge.miss", HitMargin.FailMiss, "#FF4D4D")
         };
 
-        internal static string GetSlotLabelKey(int slotIndex)
+        internal static string GetSlotLabelKey(int slotIndex, bool showXPerfect)
         {
-            return slotIndex >= 0 && slotIndex < Slots.Length ? Slots[slotIndex].LabelKey : string.Empty;
+            if (slotIndex < 0 || slotIndex >= Slots.Length)
+            {
+                return string.Empty;
+            }
+
+            if (slotIndex == CenterSlotIndex && showXPerfect)
+            {
+                return "display.judge.xperfect";
+            }
+
+            return Slots[slotIndex].LabelKey;
         }
 
         private static int _fatalMissCount;
         private static int _fatalOverloadCount;
+
+        internal static int FatalFailTotal => _fatalMissCount + _fatalOverloadCount;
 
         private GameObject _rootObject;
         private Material _sharedEffectMaterial;
@@ -157,7 +170,7 @@ namespace BetterAdofai.Modules.Display
                     continue;
                 }
 
-                Color slotColor = ResolveSlotColor(Slots[i]);
+                Color slotColor = ResolveSlotColor(Slots[i], settings.ShowXPerfect);
 
                 if (settings.ShowLabels)
                 {
@@ -172,7 +185,7 @@ namespace BetterAdofai.Modules.Display
 
                     var lText = labelObj.GetComponent<TextMeshProUGUI>();
                     ConfigureText(lText, font, labelFontSize, slotColor);
-                    lText.text = Loc.T(Slots[i].LabelKey);
+                    lText.text = Loc.T(GetSlotLabelKey(i, settings.ShowXPerfect));
                     _labelTexts[i] = lText;
                 }
                 else
@@ -227,13 +240,13 @@ namespace BetterAdofai.Modules.Display
                 {
                     if (_labelTexts[i] != null)
                     {
-                        _labelTexts[i].text = Loc.T(Slots[i].LabelKey);
+                        _labelTexts[i].text = Loc.T(GetSlotLabelKey(i, settings.ShowXPerfect));
                     }
                 }
                 layoutDirty = true;
             }
 
-            int[] counts = ReadCounts(isInGame);
+            int[] counts = ReadCounts(isInGame, settings.ShowXPerfect);
             for (int i = 0; i < Slots.Length; i++)
             {
                 if (_countTexts[i] != null && _lastCounts[i] != counts[i])
@@ -252,8 +265,7 @@ namespace BetterAdofai.Modules.Display
 
         /// <summary>
         /// 켜져 있는 슬롯만 실제 렌더링 폭 기준으로 이웃 간 여백(Spacing)을 동일하게 배치합니다.
-        /// '정확' 또는 '절대 정확' 중 하나만 켜진 경우 해당 슬롯을 중앙(x=0)에 고정하고,
-        /// 둘 다 켜졌거나 둘 다 꺼진 경우에는 표시된 전체 행의 중심을 x=0에 맞춥니다.
+        /// 중앙 슬롯('정확' 또는 '절대 정확')이 켜져 있으면 해당 슬롯을 x=0에 고정해 좌우 대칭을 유지합니다.
         /// </summary>
         private void RepositionSlots(JudgementCounterSettings settings)
         {
@@ -262,8 +274,7 @@ namespace BetterAdofai.Modules.Display
             float minSlotWidth = fontSize * 0.62f;
 
             int visibleCount = 0;
-            int perfectVisPos = -1;
-            int xPerfectVisPos = -1;
+            int centerVisPos = -1;
 
             for (int i = 0; i < Slots.Length; i++)
             {
@@ -276,8 +287,10 @@ namespace BetterAdofai.Modules.Display
                 float labelW = (settings.ShowLabels && _labelTexts[i] != null) ? _labelTexts[i].preferredWidth : 0f;
                 _slotWidths[i] = Mathf.Max(minSlotWidth, Mathf.Max(countW, labelW));
 
-                if (i == PerfectSlotIndex) perfectVisPos = visibleCount;
-                else if (i == XPerfectSlotIndex) xPerfectVisPos = visibleCount;
+                if (i == CenterSlotIndex)
+                {
+                    centerVisPos = visibleCount;
+                }
 
                 _visibleIndices[visibleCount++] = i;
             }
@@ -287,29 +300,19 @@ namespace BetterAdofai.Modules.Display
                 return;
             }
 
-            int anchorVisPos = -1;
-            if (perfectVisPos >= 0 && xPerfectVisPos < 0)
+            if (centerVisPos >= 0)
             {
-                anchorVisPos = perfectVisPos;
-            }
-            else if (xPerfectVisPos >= 0 && perfectVisPos < 0)
-            {
-                anchorVisPos = xPerfectVisPos;
-            }
-
-            if (anchorVisPos >= 0)
-            {
-                int anchorSlot = _visibleIndices[anchorVisPos];
+                int anchorSlot = _visibleIndices[centerVisPos];
                 _slotPositions[anchorSlot] = 0f;
 
-                for (int v = anchorVisPos - 1; v >= 0; v--)
+                for (int v = centerVisPos - 1; v >= 0; v--)
                 {
                     int cur = _visibleIndices[v];
                     int right = _visibleIndices[v + 1];
                     _slotPositions[cur] = _slotPositions[right] - (_slotWidths[right] * 0.5f + gap + _slotWidths[cur] * 0.5f);
                 }
 
-                for (int v = anchorVisPos + 1; v < visibleCount; v++)
+                for (int v = centerVisPos + 1; v < visibleCount; v++)
                 {
                     int cur = _visibleIndices[v];
                     int left = _visibleIndices[v - 1];
@@ -372,7 +375,7 @@ namespace BetterAdofai.Modules.Display
 
         private readonly int[] _countsBuffer = new int[SlotCount];
 
-        private int[] ReadCounts(bool isInGame)
+        private int[] ReadCounts(bool isInGame, bool showXPerfect)
         {
             Array.Clear(_countsBuffer, 0, _countsBuffer.Length);
 
@@ -396,19 +399,21 @@ namespace BetterAdofai.Modules.Display
 
                     try
                     {
+                        int pMinus = tracker.GetHits(HitMargin.PerfectMinus);
                         int xPerfect = tracker.GetHits(HitMargin.XPerfect);
+                        int pPlus = tracker.GetHits(HitMargin.PerfectPlus);
+
                         _countsBuffer[0] += tracker.GetHits(HitMargin.FailOverload);
                         _countsBuffer[1] += tracker.GetHits(HitMargin.TooEarly);
                         _countsBuffer[2] += tracker.GetHits(HitMargin.VeryEarly);
                         _countsBuffer[3] += tracker.GetHits(HitMargin.EarlyPerfect);
-                        _countsBuffer[4] += tracker.GetHits(HitMargin.PerfectMinus)
-                                         + xPerfect
-                                         + tracker.GetHits(HitMargin.PerfectPlus);
-                        _countsBuffer[5] += xPerfect;
-                        _countsBuffer[6] += tracker.GetHits(HitMargin.LatePerfect);
-                        _countsBuffer[7] += tracker.GetHits(HitMargin.VeryLate);
-                        _countsBuffer[8] += tracker.GetHits(HitMargin.TooLate);
-                        _countsBuffer[9] += tracker.GetHits(HitMargin.FailMiss);
+                        _countsBuffer[4] += pMinus;
+                        _countsBuffer[5] += showXPerfect ? xPerfect : (pMinus + xPerfect + pPlus);
+                        _countsBuffer[6] += pPlus;
+                        _countsBuffer[7] += tracker.GetHits(HitMargin.LatePerfect);
+                        _countsBuffer[8] += tracker.GetHits(HitMargin.VeryLate);
+                        _countsBuffer[9] += tracker.GetHits(HitMargin.TooLate);
+                        _countsBuffer[10] += tracker.GetHits(HitMargin.FailMiss);
                     }
                     catch
                     {
@@ -418,7 +423,7 @@ namespace BetterAdofai.Modules.Display
             }
 
             _countsBuffer[0] += _fatalOverloadCount;
-            _countsBuffer[9] += _fatalMissCount;
+            _countsBuffer[10] += _fatalMissCount;
             return _countsBuffer;
         }
 
@@ -439,25 +444,30 @@ namespace BetterAdofai.Modules.Display
             }
         }
 
-        private static Color ResolveSlotColor(SlotSpec spec)
+        private static Color ResolveSlotColor(SlotSpec spec, bool showXPerfect)
         {
             try
             {
                 var scheme = RDConstants.data != null ? RDConstants.data.hitMarginColoursUI : null;
                 if (scheme != null)
                 {
-                    if (spec.UseXPerfectColor)
+                    if (spec.IsCenterSlot)
                     {
-                        Color xp = scheme.colourXPerfect;
-                        if (xp.a > 0.01f)
+                        if (showXPerfect)
                         {
-                            xp.a = 1f;
-                            return xp;
+                            Color xp = scheme.colourXPerfect;
+                            if (xp.a > 0.01f)
+                            {
+                                xp.a = 1f;
+                                return xp;
+                            }
+                            return ColorUtility.TryParseHtmlString("#4EF2FF", out Color fallbackXp) ? fallbackXp : Color.cyan;
                         }
-                        return spec.FallbackColor;
+
+                        return scheme.colourPerfect;
                     }
 
-                    if (spec.ColorMargin == HitMargin.PerfectMinus)
+                    if (spec.ColorMargin == HitMargin.PerfectMinus || spec.ColorMargin == HitMargin.PerfectPlus)
                     {
                         return scheme.colourPerfect;
                     }

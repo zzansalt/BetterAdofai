@@ -133,6 +133,7 @@
         <Compile Include="Main.cs"/>
         <Compile Include="Modules\Debug\DebugModule.cs"/>
         <Compile Include="Modules\Debug\DebugSettings.cs"/>
+        <Compile Include="Modules\Display\ComboCounterView.cs"/>
         <Compile Include="Modules\Display\DisplayDataProvider.cs"/>
         <Compile Include="Modules\Display\DisplayLayoutEditor.cs"/>
         <Compile Include="Modules\Display\DisplayModule.cs"/>

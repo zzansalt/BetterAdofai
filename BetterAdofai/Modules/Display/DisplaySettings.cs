@@ -70,8 +70,10 @@ namespace BetterAdofai.Modules.Display
         public bool ShowTooEarly { get; set; } = true;
         public bool ShowVeryEarly { get; set; } = true;
         public bool ShowEarly { get; set; } = true;
+        public bool ShowPerfectMinus { get; set; } = true;
         public bool ShowPerfect { get; set; } = true;
         public bool ShowXPerfect { get; set; }
+        public bool ShowPerfectPlus { get; set; } = true;
         public bool ShowLate { get; set; } = true;
         public bool ShowVeryLate { get; set; } = true;
         public bool ShowTooLate { get; set; } = true;
@@ -85,12 +87,13 @@ namespace BetterAdofai.Modules.Display
                 case 1: return ShowTooEarly;
                 case 2: return ShowVeryEarly;
                 case 3: return ShowEarly;
-                case 4: return ShowPerfect;
-                case 5: return ShowXPerfect;
-                case 6: return ShowLate;
-                case 7: return ShowVeryLate;
-                case 8: return ShowTooLate;
-                case 9: return ShowMiss;
+                case 4: return ShowXPerfect && ShowPerfectMinus;
+                case 5: return ShowXPerfect || ShowPerfect;
+                case 6: return ShowXPerfect && ShowPerfectPlus;
+                case 7: return ShowLate;
+                case 8: return ShowVeryLate;
+                case 9: return ShowTooLate;
+                case 10: return ShowMiss;
                 default: return false;
             }
         }
@@ -103,12 +106,16 @@ namespace BetterAdofai.Modules.Display
                 case 1: ShowTooEarly = visible; break;
                 case 2: ShowVeryEarly = visible; break;
                 case 3: ShowEarly = visible; break;
-                case 4: ShowPerfect = visible; break;
-                case 5: ShowXPerfect = visible; break;
-                case 6: ShowLate = visible; break;
-                case 7: ShowVeryLate = visible; break;
-                case 8: ShowTooLate = visible; break;
-                case 9: ShowMiss = visible; break;
+                case 4: ShowPerfectMinus = visible; break;
+                case 5:
+                    if (ShowXPerfect) ShowXPerfect = visible;
+                    else ShowPerfect = visible;
+                    break;
+                case 6: ShowPerfectPlus = visible; break;
+                case 7: ShowLate = visible; break;
+                case 8: ShowVeryLate = visible; break;
+                case 9: ShowTooLate = visible; break;
+                case 10: ShowMiss = visible; break;
             }
         }
 
@@ -125,12 +132,53 @@ namespace BetterAdofai.Modules.Display
             ShowTooEarly = true;
             ShowVeryEarly = true;
             ShowEarly = true;
+            ShowPerfectMinus = true;
             ShowPerfect = true;
             ShowXPerfect = false;
+            ShowPerfectPlus = true;
             ShowLate = true;
             ShowVeryLate = true;
             ShowTooLate = true;
             ShowMiss = true;
+        }
+    }
+
+    public enum ComboMode
+    {
+        Perfect,
+        XPerfect
+    }
+
+    public sealed class ComboCounterSettings
+    {
+        public bool Enabled { get; set; }
+        public ComboMode Mode { get; set; } = ComboMode.Perfect;
+        public bool AnimationEnabled { get; set; } = true;
+        public bool ShowLabel { get; set; } = true;
+        public bool GradientEnabled { get; set; } = true;
+        public string StartColorHex { get; set; } = "#FFFFFF";
+        public string MidColorHex { get; set; } = "#58A6FF";
+        public string EndColorHex { get; set; } = "#F06449";
+        public float OffsetX { get; set; }
+        public float OffsetY { get; set; } = -56f;
+        public int FontSize { get; set; } = 44;
+        public bool Outline { get; set; } = true;
+        public bool Shadow { get; set; } = true;
+
+        public void ResetDefaults()
+        {
+            Mode = ComboMode.Perfect;
+            AnimationEnabled = true;
+            ShowLabel = true;
+            GradientEnabled = true;
+            StartColorHex = "#FFFFFF";
+            MidColorHex = "#58A6FF";
+            EndColorHex = "#F06449";
+            OffsetX = 0f;
+            OffsetY = -56f;
+            FontSize = 44;
+            Outline = true;
+            Shadow = true;
         }
     }
 
@@ -158,12 +206,18 @@ namespace BetterAdofai.Modules.Display
         public bool MetricsEnabled { get; set; } = true;
         public List<DisplayItem> Items { get; set; } = new List<DisplayItem>();
         public JudgementCounterSettings JudgementCounter { get; set; } = new JudgementCounterSettings();
+        public ComboCounterSettings ComboCounter { get; set; } = new ComboCounterSettings();
 
         public void EnsureDefaultPresets()
         {
             if (JudgementCounter == null)
             {
                 JudgementCounter = new JudgementCounterSettings();
+            }
+
+            if (ComboCounter == null)
+            {
+                ComboCounter = new ComboCounterSettings();
             }
 
             if (PresetsInitialized)
