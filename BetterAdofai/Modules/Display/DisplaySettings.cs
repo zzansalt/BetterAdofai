@@ -355,6 +355,7 @@ namespace BetterAdofai.Modules.Display
             new DisplayPreset("display.preset.tbpm", "display.tpl.tbpm", TextAnchor.UpperRight, -24f, -92f, true),
             new DisplayPreset("display.preset.cbpm", "display.tpl.cbpm", TextAnchor.UpperRight, -24f, -126f, true),
             new DisplayPreset("display.preset.kps", "display.tpl.kps", TextAnchor.UpperRight, -24f, -160f, true),
+            new DisplayPreset("display.preset.tps", "display.tpl.tps", TextAnchor.UpperRight, -24f, -262f, false),
             new DisplayPreset("display.preset.fps", "display.tpl.fps", TextAnchor.UpperRight, -24f, -194f, true),
             new DisplayPreset("display.preset.tile", "display.tpl.tile", TextAnchor.UpperRight, -24f, -228f, false),
             new DisplayPreset("display.preset.custom", null, TextAnchor.UpperLeft, 24f, -24f, false)
