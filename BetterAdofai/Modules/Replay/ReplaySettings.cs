@@ -30,6 +30,7 @@ namespace BetterAdofai.Modules.Replay
         public bool DefaultShowDisplayInReplay { get; set; } = true;
         public bool DefaultShowJudgementInReplay { get; set; } = true;
         public bool DefaultShowComboInReplay { get; set; } = true;
+        public bool DefaultShowProgressBarInReplay { get; set; } = true;
 
         // 영상 내보내기 기본 설정
         public string FfmpegPath { get; set; } = string.Empty;

@@ -26,6 +26,7 @@ namespace BetterAdofai.Modules.Display
         private Image _tipImage;
         private RectTransform _checkpointContainer;
         private readonly List<RectTransform> _checkpointTicks = new List<RectTransform>();
+        private readonly List<Image> _checkpointTickImages = new List<Image>();
         private RectTransform _bestPinRect;
         private Image _bestPinImage;
         private TextMeshProUGUI _percentText;
@@ -60,20 +61,31 @@ namespace BetterAdofai.Modules.Display
             _rootObject.transform.SetParent(overlayRoot, false);
 
             _rootRect = _rootObject.GetComponent<RectTransform>();
+            bool isBottom = settings.Position == ProgressBarPosition.Bottom;
+            float anchorY = isBottom ? 0f : 1f;
+
             if (settings.FullWidth)
             {
-                _rootRect.anchorMin = new Vector2(0f, 1f);
-                _rootRect.anchorMax = new Vector2(1f, 1f);
-                _rootRect.pivot = new Vector2(0.5f, 1f);
-                _rootRect.offsetMin = new Vector2(0f, settings.OffsetY - height);
-                _rootRect.offsetMax = new Vector2(0f, settings.OffsetY);
+                _rootRect.anchorMin = new Vector2(0f, anchorY);
+                _rootRect.anchorMax = new Vector2(1f, anchorY);
+                _rootRect.pivot = new Vector2(0.5f, anchorY);
+                if (isBottom)
+                {
+                    _rootRect.offsetMin = new Vector2(0f, settings.OffsetY);
+                    _rootRect.offsetMax = new Vector2(0f, settings.OffsetY + height);
+                }
+                else
+                {
+                    _rootRect.offsetMin = new Vector2(0f, settings.OffsetY - height);
+                    _rootRect.offsetMax = new Vector2(0f, settings.OffsetY);
+                }
             }
             else
             {
                 float width = Mathf.Clamp(settings.Width, 160f, 1920f);
-                _rootRect.anchorMin = new Vector2(0.5f, 1f);
-                _rootRect.anchorMax = new Vector2(0.5f, 1f);
-                _rootRect.pivot = new Vector2(0.5f, 1f);
+                _rootRect.anchorMin = new Vector2(0.5f, anchorY);
+                _rootRect.anchorMax = new Vector2(0.5f, anchorY);
+                _rootRect.pivot = new Vector2(0.5f, anchorY);
                 _rootRect.anchoredPosition = new Vector2(settings.OffsetX, settings.OffsetY);
                 _rootRect.sizeDelta = new Vector2(width, height);
             }
@@ -116,7 +128,7 @@ namespace BetterAdofai.Modules.Display
             _bestPinRect.anchoredPosition = Vector2.zero;
 
             _bestPinImage = bestObj.GetComponent<Image>();
-            _bestPinImage.color = BestPinColor;
+            _bestPinImage.color = ResolveBestPinColor(settings);
             _bestPinImage.raycastTarget = false;
             bestObj.SetActive(false);
 
@@ -140,16 +152,26 @@ namespace BetterAdofai.Modules.Display
                 var textObj = new GameObject("PercentText", typeof(RectTransform), typeof(TextMeshProUGUI));
                 textObj.transform.SetParent(_rootRect, false);
                 var textRect = textObj.GetComponent<RectTransform>();
-                textRect.anchorMin = new Vector2(1f, 0f);
-                textRect.anchorMax = new Vector2(1f, 0f);
-                textRect.pivot = new Vector2(1f, 1f);
-                textRect.anchoredPosition = new Vector2(-8f, -4f);
+                if (isBottom)
+                {
+                    textRect.anchorMin = new Vector2(1f, 1f);
+                    textRect.anchorMax = new Vector2(1f, 1f);
+                    textRect.pivot = new Vector2(1f, 0f);
+                    textRect.anchoredPosition = new Vector2(-8f, 4f);
+                }
+                else
+                {
+                    textRect.anchorMin = new Vector2(1f, 0f);
+                    textRect.anchorMax = new Vector2(1f, 0f);
+                    textRect.pivot = new Vector2(1f, 1f);
+                    textRect.anchoredPosition = new Vector2(-8f, -4f);
+                }
                 textRect.sizeDelta = new Vector2(120f, 24f);
 
                 _percentText = textObj.GetComponent<TextMeshProUGUI>();
                 _percentText.font = font;
                 _percentText.fontSize = 14;
-                _percentText.alignment = TextAlignmentOptions.TopRight;
+                _percentText.alignment = isBottom ? TextAlignmentOptions.BottomRight : TextAlignmentOptions.TopRight;
                 _percentText.textWrappingMode = TextWrappingModes.NoWrap;
                 _percentText.overflowMode = TextOverflowModes.Overflow;
                 _percentText.raycastTarget = false;
@@ -199,19 +221,20 @@ namespace BetterAdofai.Modules.Display
             _rootRect.sizeDelta = new Vector2(clampedW, clampedH);
         }
 
-        public void Update(ProgressBarSettings settings, DisplayDataProvider data, float deltaTime, bool isEditing)
+        public void Update(ProgressBarSettings settings, DisplayDataProvider data, float deltaTime, bool isEditing, bool? enabledOverride = null)
         {
             if (_rootObject == null || settings == null)
             {
                 return;
             }
 
-            if (_rootObject.activeSelf != settings.Enabled)
+            bool effectiveEnabled = isEditing ? settings.Enabled : (enabledOverride ?? settings.Enabled);
+            if (_rootObject.activeSelf != effectiveEnabled)
             {
-                _rootObject.SetActive(settings.Enabled);
+                _rootObject.SetActive(effectiveEnabled);
             }
 
-            if (!settings.Enabled)
+            if (!effectiveEnabled)
             {
                 return;
             }
@@ -315,6 +338,7 @@ namespace BetterAdofai.Modules.Display
             }
 
             _checkpointTicks.Clear();
+            _checkpointTickImages.Clear();
             EditBox = null;
             ResizeHandle = null;
             _displayedProgress = 0f;
@@ -348,6 +372,15 @@ namespace BetterAdofai.Modules.Display
             if (!_checkpointContainer.gameObject.activeSelf)
             {
                 _checkpointContainer.gameObject.SetActive(true);
+            }
+
+            Color cpColor = ResolveCheckpointColor(settings);
+            for (int i = 0; i < _checkpointTickImages.Count; i++)
+            {
+                if (_checkpointTickImages[i] != null)
+                {
+                    _checkpointTickImages[i].color = cpColor;
+                }
             }
 
             if (isEditing && (data == null || !data.IsInGame))
@@ -446,6 +479,7 @@ namespace BetterAdofai.Modules.Display
                 img.color = CheckpointMarkerColor;
                 img.raycastTarget = false;
                 _checkpointTicks.Add(rect);
+                _checkpointTickImages.Add(img);
             }
 
             for (int i = 0; i < _checkpointTicks.Count; i++)
@@ -498,7 +532,25 @@ namespace BetterAdofai.Modules.Display
                 _bestPinRect.anchorMin = new Vector2(bestRatio, 0f);
                 _bestPinRect.anchorMax = new Vector2(bestRatio, 1f);
                 _bestPinRect.anchoredPosition = Vector2.zero;
+                if (_bestPinImage != null)
+                {
+                    _bestPinImage.color = ResolveBestPinColor(settings);
+                }
             }
+        }
+
+        private static Color ResolveCheckpointColor(ProgressBarSettings settings)
+        {
+            Color c = ParseHex(settings != null ? settings.CheckpointColorHex : null, CheckpointMarkerColor);
+            c.a = 0.95f;
+            return c;
+        }
+
+        private static Color ResolveBestPinColor(ProgressBarSettings settings)
+        {
+            Color c = ParseHex(settings != null ? settings.BestPinColorHex : null, BestPinColor);
+            c.a = 1f;
+            return c;
         }
 
         private static float ComputeTargetProgress(ProgressBarSettings settings, DisplayDataProvider data, bool isEditing)

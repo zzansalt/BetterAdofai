@@ -97,6 +97,7 @@ namespace BetterAdofai.Modules.Display
         public static bool? ReplayMetricsOverride { get; internal set; }
         public static bool? ReplayJudgementOverride { get; internal set; }
         public static bool? ReplayComboOverride { get; internal set; }
+        public static bool? ReplayProgressBarOverride { get; internal set; }
         public override string DisplayName => Loc.T("display.name");
         public override string Description => Loc.T("display.desc");
         public override ModuleCategory Category => ModuleCategory.Visual;
@@ -118,6 +119,7 @@ namespace BetterAdofai.Modules.Display
         private int _lastTemplateItemIndex = -1;
         private int _lastTemplateSelStart;
         private int _lastTemplateSelEnd;
+        private int _editingStopPctIndex = -1;
         private Texture2D _comboGradientTex;
         private string _comboGradientCacheKey;
 
@@ -200,7 +202,7 @@ namespace BetterAdofai.Modules.Display
             }
 
             _judgementCounter.Update(Settings.JudgementCounter, _data.IsInGame, ReplayJudgementOverride, isEditing: _editor.IsEditing);
-            _progressBar.Update(Settings.ProgressBar, _data, deltaTime, isEditing: _editor.IsEditing);
+            _progressBar.Update(Settings.ProgressBar, _data, deltaTime, isEditing: _editor.IsEditing, enabledOverride: ReplayProgressBarOverride);
 
             if (_editor.IsEditing)
             {
@@ -549,13 +551,37 @@ namespace BetterAdofai.Modules.Display
                 DrawComboGradientPreview(theme, cc);
                 GUILayout.Space(6f);
 
+                string focusedCtrl = GUI.GetNameOfFocusedControl();
+                if (_editingStopPctIndex >= 0 &&
+                    !string.Equals(focusedCtrl, "BA_StopPct_" + _editingStopPctIndex, StringComparison.Ordinal))
+                {
+                    _editingStopPctIndex = -1;
+                    if (SortGradientStopsIfNeeded(cc))
+                    {
+                        _floatInputBuffers.Clear();
+                        ui.ColorPicker.Close();
+                    }
+                }
+
                 int removeStopIndex = -1;
+                bool commitSortNow = false;
                 for (int s = 0; s < cc.GradientStops.Count; s++)
                 {
                     var stop = cc.GradientStops[s];
                     string pctKey = "cc_stop_pct_" + s;
                     string pctControl = "BA_StopPct_" + s;
-                    bool pctFocused = string.Equals(GUI.GetNameOfFocusedControl(), pctControl, StringComparison.Ordinal);
+                    bool pctFocused = string.Equals(focusedCtrl, pctControl, StringComparison.Ordinal);
+                    if (pctFocused)
+                    {
+                        _editingStopPctIndex = s;
+                        if (Event.current != null && Event.current.type == EventType.KeyDown &&
+                            (Event.current.keyCode == KeyCode.Return || Event.current.keyCode == KeyCode.KeypadEnter))
+                        {
+                            commitSortNow = true;
+                            Event.current.Use();
+                        }
+                    }
+
                     if (!_floatInputBuffers.TryGetValue(pctKey, out string pctText) || !pctFocused)
                     {
                         pctText = Mathf.RoundToInt(stop.Percent).ToString();
@@ -608,9 +634,21 @@ namespace BetterAdofai.Modules.Display
                     }
                 }
 
+                if (commitSortNow)
+                {
+                    GUI.FocusControl(null);
+                    _editingStopPctIndex = -1;
+                    if (SortGradientStopsIfNeeded(cc))
+                    {
+                        _floatInputBuffers.Clear();
+                        ui.ColorPicker.Close();
+                    }
+                }
+
                 if (removeStopIndex >= 0 && cc.GradientStops.Count > 2)
                 {
                     cc.GradientStops.RemoveAt(removeStopIndex);
+                    _editingStopPctIndex = -1;
                     _floatInputBuffers.Clear();
                     ui.ColorPicker.Close();
                 }
@@ -722,6 +760,32 @@ namespace BetterAdofai.Modules.Display
             GUILayout.EndHorizontal();
         }
 
+        private static bool SortGradientStopsIfNeeded(ComboCounterSettings cc)
+        {
+            if (cc == null || cc.GradientStops == null || cc.GradientStops.Count < 2)
+            {
+                return false;
+            }
+
+            bool outOfOrder = false;
+            for (int i = 1; i < cc.GradientStops.Count; i++)
+            {
+                if (cc.GradientStops[i].Percent < cc.GradientStops[i - 1].Percent)
+                {
+                    outOfOrder = true;
+                    break;
+                }
+            }
+
+            if (!outOfOrder)
+            {
+                return false;
+            }
+
+            cc.GradientStops.Sort((a, b) => a.Percent.CompareTo(b.Percent));
+            return true;
+        }
+
         private static void AddComboGradientStop(ComboCounterSettings cc)
         {
             cc.EnsureGradientStops();
@@ -804,6 +868,29 @@ namespace BetterAdofai.Modules.Display
             if (GUILayout.Button(Loc.T("display.pbar.mode_time"), pb.Mode == ProgressBarMode.SongTime ? theme.SegOn : theme.SegOff))
             {
                 pb.Mode = ProgressBarMode.SongTime;
+            }
+            ui.EndRow();
+
+            ui.BeginRow(Loc.T("display.pbar.position"), Loc.T("display.pbar.position_desc"));
+            if (GUILayout.Button(Loc.T("display.pbar.pos_top"), pb.Position == ProgressBarPosition.Top ? theme.SegOn : theme.SegOff))
+            {
+                if (pb.Position != ProgressBarPosition.Top)
+                {
+                    pb.Position = ProgressBarPosition.Top;
+                    pb.OffsetY = Mathf.Min(0f, -pb.OffsetY);
+                    _floatInputBuffers.Clear();
+                    _viewsDirty = true;
+                }
+            }
+            if (GUILayout.Button(Loc.T("display.pbar.pos_bottom"), pb.Position == ProgressBarPosition.Bottom ? theme.SegOn : theme.SegOff))
+            {
+                if (pb.Position != ProgressBarPosition.Bottom)
+                {
+                    pb.Position = ProgressBarPosition.Bottom;
+                    pb.OffsetY = Mathf.Max(0f, -pb.OffsetY);
+                    _floatInputBuffers.Clear();
+                    _viewsDirty = true;
+                }
             }
             ui.EndRow();
 
@@ -903,6 +990,37 @@ namespace BetterAdofai.Modules.Display
             string pickedBg = pb.BackgroundColorHex;
             if (ui.ColorPicker.DrawIfOpen("pbar_bg", theme, ref pickedBg)) pb.BackgroundColorHex = pickedBg;
 
+            GUILayout.Space(4f);
+            GUILayout.BeginHorizontal();
+            GUILayout.Label(Loc.T("display.pbar.marker_colors"), theme.FieldLabel, GUILayout.Width(labelWidth));
+            GUILayout.Label(Loc.T("display.pbar.cp_short"), theme.InlineLabel, GUILayout.ExpandWidth(false));
+            GUILayout.Space(4f);
+            if (ui.ColorSwatch(ParseColor(pb.CheckpointColorHex), 18f, clickable: true))
+            {
+                ui.ColorPicker.Toggle("pbar_cp", pb.CheckpointColorHex);
+            }
+            GUILayout.Space(4f);
+            string cpHex = GUILayout.TextField(pb.CheckpointColorHex ?? "#7CE8FF", theme.InputField, GUILayout.Width(80f));
+            if (cpHex != pb.CheckpointColorHex) pb.CheckpointColorHex = cpHex;
+
+            GUILayout.Space(12f);
+            GUILayout.Label(Loc.T("display.pbar.best_short"), theme.InlineLabel, GUILayout.ExpandWidth(false));
+            GUILayout.Space(4f);
+            if (ui.ColorSwatch(ParseColor(pb.BestPinColorHex), 18f, clickable: true))
+            {
+                ui.ColorPicker.Toggle("pbar_best", pb.BestPinColorHex);
+            }
+            GUILayout.Space(4f);
+            string bestHex = GUILayout.TextField(pb.BestPinColorHex ?? "#F5C451", theme.InputField, GUILayout.Width(80f));
+            if (bestHex != pb.BestPinColorHex) pb.BestPinColorHex = bestHex;
+            GUILayout.FlexibleSpace();
+            GUILayout.EndHorizontal();
+
+            string pickedCp = pb.CheckpointColorHex;
+            if (ui.ColorPicker.DrawIfOpen("pbar_cp", theme, ref pickedCp)) pb.CheckpointColorHex = pickedCp;
+            string pickedBest = pb.BestPinColorHex;
+            if (ui.ColorPicker.DrawIfOpen("pbar_best", theme, ref pickedBest)) pb.BestPinColorHex = pickedBest;
+
             GUILayout.Box(GUIContent.none, theme.Divider, GUILayout.ExpandWidth(true));
             GUILayout.Label(Loc.T("display.section.layout_style"), theme.SectionLabel);
             GUILayout.Space(2f);
@@ -931,10 +1049,13 @@ namespace BetterAdofai.Modules.Display
                 }
             }
 
-            float nextY = DrawFloatField(theme, "pb_y", Loc.T("display.item.offset_y"), pb.OffsetY, -540f, 0f, labelWidth);
+            bool isBottomPos = pb.Position == ProgressBarPosition.Bottom;
+            float yMin = isBottomPos ? 0f : -540f;
+            float yMax = isBottomPos ? 540f : 0f;
+            float nextY = DrawFloatField(theme, "pb_y", Loc.T("display.item.offset_y"), pb.OffsetY, yMin, yMax, labelWidth);
             if (!Mathf.Approximately(nextY, pb.OffsetY))
             {
-                pb.OffsetY = Mathf.Clamp(nextY, -540f, 0f);
+                pb.OffsetY = Mathf.Clamp(nextY, yMin, yMax);
                 _viewsDirty = true;
             }
 

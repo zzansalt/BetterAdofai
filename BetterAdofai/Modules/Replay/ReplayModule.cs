@@ -189,6 +189,12 @@ namespace BetterAdofai.Modules.Replay
                 Settings.DefaultShowComboInReplay = showCombo;
             }
 
+            bool showPbar = Settings.DefaultShowProgressBarInReplay;
+            if (ui.ToggleRow(Loc.T("replay.default_progress_bar"), Loc.T("replay.default_progress_bar_desc"), ref showPbar))
+            {
+                Settings.DefaultShowProgressBarInReplay = showPbar;
+            }
+
             if (_ffmpegPathBuffer == null)
             {
                 _ffmpegPathBuffer = Settings.FfmpegPath ?? string.Empty;

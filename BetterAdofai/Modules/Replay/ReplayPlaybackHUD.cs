@@ -198,6 +198,13 @@ namespace BetterAdofai.Modules.Replay
                 ReplayPlayer.ToggleComboCounter();
             }
 
+            if (GUILayout.Button(
+                Loc.T("replay.hud.progress_bar"),
+                ReplayPlayer.ShowProgressBar ? theme.PillOn : theme.PillOff))
+            {
+                ReplayPlayer.ToggleProgressBar();
+            }
+
             if (ReplayPlayer.Ghost.HasGhost)
             {
                 if (GUILayout.Button(

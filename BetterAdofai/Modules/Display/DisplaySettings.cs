@@ -235,10 +235,17 @@ namespace BetterAdofai.Modules.Display
         SongTime
     }
 
+    public enum ProgressBarPosition
+    {
+        Top,
+        Bottom
+    }
+
     public sealed class ProgressBarSettings
     {
         public bool Enabled { get; set; }
         public ProgressBarMode Mode { get; set; } = ProgressBarMode.Tile;
+        public ProgressBarPosition Position { get; set; } = ProgressBarPosition.Top;
         public bool FullWidth { get; set; } = true;
         public float Width { get; set; } = 720f;
         public float Height { get; set; } = 6f;
@@ -251,11 +258,14 @@ namespace BetterAdofai.Modules.Display
         public float BackgroundAlpha { get; set; } = 0.72f;
         public bool ShowPercentText { get; set; }
         public bool ShowCheckpointMarkers { get; set; } = true;
+        public string CheckpointColorHex { get; set; } = "#7CE8FF";
         public bool ShowBestMarker { get; set; } = true;
+        public string BestPinColorHex { get; set; } = "#F5C451";
 
         public void ResetDefaults()
         {
             Mode = ProgressBarMode.Tile;
+            Position = ProgressBarPosition.Top;
             FullWidth = true;
             Width = 720f;
             Height = 6f;
@@ -268,7 +278,9 @@ namespace BetterAdofai.Modules.Display
             BackgroundAlpha = 0.72f;
             ShowPercentText = false;
             ShowCheckpointMarkers = true;
+            CheckpointColorHex = "#7CE8FF";
             ShowBestMarker = true;
+            BestPinColorHex = "#F5C451";
         }
     }
 

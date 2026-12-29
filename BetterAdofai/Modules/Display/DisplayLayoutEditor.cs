@@ -310,15 +310,16 @@ namespace BetterAdofai.Modules.Display
 
             EnsureSprites();
 
+            bool isBottom = _pbarSettings.Position == ProgressBarPosition.Bottom;
             Image boxImg = CreatePanel(_pbarView.RootRect, "EditBox", BoxNormalColor, sprite: _roundedFrameSprite);
             boxImg.transform.SetAsFirstSibling();
 
             RectTransform boxRect = boxImg.rectTransform;
-            Vector2 anchor = new Vector2(0.5f, 1f);
+            Vector2 anchor = new Vector2(0.5f, isBottom ? 0f : 1f);
             boxRect.anchorMin = anchor;
             boxRect.anchorMax = anchor;
             boxRect.pivot = anchor;
-            boxRect.anchoredPosition = new Vector2(0f, 8f);
+            boxRect.anchoredPosition = new Vector2(0f, isBottom ? -8f : 8f);
             boxRect.sizeDelta = _pbarView.GetEditHitSize();
 
             Image handleImg = CreatePanel(boxRect, "ResizeHandle", HandleNormalColor, sprite: _roundedFillSprite);
@@ -803,6 +804,8 @@ namespace BetterAdofai.Modules.Display
                     return;
                 }
 
+                bool isBottom = _pbarSettings.Position == ProgressBarPosition.Bottom;
+                Vector2 pbarAnchor = new Vector2(0.5f, isBottom ? 0f : 1f);
                 Vector2 pbarOffset = _dragStartOffset + delta;
                 bool noSnap = Input.GetKey(KeyCode.LeftAlt) || Input.GetKey(KeyCode.RightAlt);
                 if (!noSnap)
@@ -815,7 +818,7 @@ namespace BetterAdofai.Modules.Display
                         movingJudge: false,
                         movingPbar: true,
                         candidateOffset: pbarOffset,
-                        anchor: new Vector2(0.5f, 1f),
+                        anchor: pbarAnchor,
                         size: _pbarView.GetEditHitSize(),
                         out float? sx,
                         out float? sy);
@@ -827,7 +830,9 @@ namespace BetterAdofai.Modules.Display
                 }
 
                 _pbarSettings.OffsetX = Mathf.Round(pbarOffset.x);
-                _pbarSettings.OffsetY = Mathf.Min(0f, Mathf.Round(pbarOffset.y));
+                _pbarSettings.OffsetY = isBottom
+                    ? Mathf.Max(0f, Mathf.Round(pbarOffset.y))
+                    : Mathf.Min(0f, Mathf.Round(pbarOffset.y));
                 _pbarView.RootRect.anchoredPosition = new Vector2(_pbarSettings.OffsetX, _pbarSettings.OffsetY);
                 SetStatus(Loc.F("display.edit_moving", Loc.T("display.subtab.progress_bar"), _pbarSettings.OffsetX, _pbarSettings.OffsetY));
                 return;
@@ -1086,9 +1091,10 @@ namespace BetterAdofai.Modules.Display
 
             if (!movingPbar && IsPbarEditable())
             {
+                Vector2 pbarAnchor = new Vector2(0.5f, _pbarSettings.Position == ProgressBarPosition.Bottom ? 0f : 1f);
                 Rect pbarRect = ComputeLocalBounds(
                     overlayRoot,
-                    new Vector2(0.5f, 1f),
+                    pbarAnchor,
                     _pbarView.GetEditHitSize(),
                     new Vector2(_pbarSettings.OffsetX, _pbarSettings.OffsetY));
                 CheckSnapRect(movingXs, movingYs, pbarRect, ref bestDx, ref bestDy, ref snappedX, ref snappedY);
