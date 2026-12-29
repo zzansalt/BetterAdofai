@@ -157,7 +157,7 @@ namespace BetterAdofai.Modules.Display
                 _data.IsInGame,
                 _data.TotalTiles,
                 deltaTime,
-                showOutsideGame: !Settings.OnlyInGame);
+                isEditing: _editor.IsEditing);
             _data.SetComboValues(_comboCounter.CurrentCombo, _comboCounter.MaxCombo);
 
             bool shouldShowOverlay = _editor.IsEditing || !Settings.OnlyInGame || _data.IsInGame;
@@ -278,14 +278,7 @@ namespace BetterAdofai.Modules.Display
                 _editor.IsEditing ? Loc.T("display.edit_pos_close") : Loc.T("display.edit_pos_open"),
                 theme.ButtonOn))
             {
-                if (_editor.IsEditing)
-                {
-                    _editor.Exit(true, OverlayRoot, _views, MarkViewsDirty);
-                }
-                else
-                {
-                    _editor.Enter(OverlayRoot, Settings.Items, _views, FontManager.GetTmpFont(GetGlobalFontId()));
-                }
+                ToggleLayoutEditor();
             }
             GUI.enabled = true;
 
@@ -462,6 +455,20 @@ namespace BetterAdofai.Modules.Display
                 _viewsDirty = true;
             }
 
+            GUILayout.Space(2f);
+            GUILayout.BeginHorizontal();
+            GUI.enabled = OverlayRoot != null && cc.Enabled;
+            if (GUILayout.Button(
+                _editor.IsEditing ? Loc.T("display.edit_pos_close") : Loc.T("display.edit_pos_open"),
+                theme.ButtonOn))
+            {
+                ToggleLayoutEditor();
+            }
+            GUI.enabled = true;
+            GUILayout.FlexibleSpace();
+            GUILayout.EndHorizontal();
+            GUILayout.Space(4f);
+
             ui.BeginRow(Loc.T("display.combo.mode"), Loc.T("display.combo.mode_desc"));
             if (GUILayout.Button(Loc.T("display.judge.perfect"), cc.Mode == ComboMode.Perfect ? theme.SegOn : theme.SegOff))
             {
@@ -492,6 +499,16 @@ namespace BetterAdofai.Modules.Display
                 _viewsDirty = true;
             }
 
+            if (cc.ShowLabel)
+            {
+                string nextLabel = DrawTextField(theme, Loc.T("display.combo.label_text"), cc.LabelText ?? "COMBO", labelWidth);
+                if (nextLabel != cc.LabelText)
+                {
+                    cc.LabelText = nextLabel;
+                }
+                GUILayout.Space(2f);
+            }
+
             GUILayout.Box(GUIContent.none, theme.Divider, GUILayout.ExpandWidth(true));
             GUILayout.Label(Loc.T("display.combo.color_section"), theme.SectionLabel);
             GUILayout.Space(2f);
@@ -509,24 +526,40 @@ namespace BetterAdofai.Modules.Display
 
                 GUILayout.BeginHorizontal();
                 GUILayout.Label("0%", theme.RowDesc, GUILayout.ExpandWidth(false));
-                ui.ColorSwatch(ParseColor(cc.StartColorHex), 18f);
+                if (ui.ColorSwatch(ParseColor(cc.StartColorHex), 18f, clickable: true))
+                {
+                    ui.ColorPicker.Toggle("combo_start", cc.StartColorHex);
+                }
                 string startHex = GUILayout.TextField(cc.StartColorHex ?? "#FFFFFF", theme.InputField, GUILayout.Width(80f));
                 if (startHex != cc.StartColorHex) cc.StartColorHex = startHex;
 
                 GUILayout.Space(8f);
                 GUILayout.Label("50%", theme.RowDesc, GUILayout.ExpandWidth(false));
-                ui.ColorSwatch(ParseColor(cc.MidColorHex), 18f);
+                if (ui.ColorSwatch(ParseColor(cc.MidColorHex), 18f, clickable: true))
+                {
+                    ui.ColorPicker.Toggle("combo_mid", cc.MidColorHex);
+                }
                 string midHex = GUILayout.TextField(cc.MidColorHex ?? "#58A6FF", theme.InputField, GUILayout.Width(80f));
                 if (midHex != cc.MidColorHex) cc.MidColorHex = midHex;
 
                 GUILayout.Space(8f);
                 GUILayout.Label("100%", theme.RowDesc, GUILayout.ExpandWidth(false));
-                ui.ColorSwatch(ParseColor(cc.EndColorHex), 18f);
+                if (ui.ColorSwatch(ParseColor(cc.EndColorHex), 18f, clickable: true))
+                {
+                    ui.ColorPicker.Toggle("combo_end", cc.EndColorHex);
+                }
                 string endHex = GUILayout.TextField(cc.EndColorHex ?? "#F06449", theme.InputField, GUILayout.Width(80f));
                 if (endHex != cc.EndColorHex) cc.EndColorHex = endHex;
 
                 GUILayout.FlexibleSpace();
                 GUILayout.EndHorizontal();
+
+                string pickedStart = cc.StartColorHex;
+                if (ui.ColorPicker.DrawIfOpen("combo_start", theme, ref pickedStart)) cc.StartColorHex = pickedStart;
+                string pickedMid = cc.MidColorHex;
+                if (ui.ColorPicker.DrawIfOpen("combo_mid", theme, ref pickedMid)) cc.MidColorHex = pickedMid;
+                string pickedEnd = cc.EndColorHex;
+                if (ui.ColorPicker.DrawIfOpen("combo_end", theme, ref pickedEnd)) cc.EndColorHex = pickedEnd;
 
                 GUILayout.Space(4f);
                 GUILayout.BeginHorizontal();
@@ -535,18 +568,21 @@ namespace BetterAdofai.Modules.Display
                     cc.StartColorHex = "#FFFFFF";
                     cc.MidColorHex = "#58A6FF";
                     cc.EndColorHex = "#F06449";
+                    ui.ColorPicker.Close();
                 }
                 if (GUILayout.Button(Loc.T("display.combo.preset_gold"), theme.SmallButton))
                 {
                     cc.StartColorHex = "#FFFFFF";
                     cc.MidColorHex = "#F5C451";
                     cc.EndColorHex = "#FF6B4A";
+                    ui.ColorPicker.Close();
                 }
                 if (GUILayout.Button(Loc.T("display.combo.preset_mint"), theme.SmallButton))
                 {
                     cc.StartColorHex = "#E8FFF5";
                     cc.MidColorHex = "#4CC38A";
                     cc.EndColorHex = "#58A6FF";
+                    ui.ColorPicker.Close();
                 }
                 GUILayout.FlexibleSpace();
                 GUILayout.EndHorizontal();
@@ -555,12 +591,18 @@ namespace BetterAdofai.Modules.Display
             {
                 GUILayout.BeginHorizontal();
                 GUILayout.Label(Loc.T("display.item.color"), theme.RowName, GUILayout.Width(labelWidth));
-                ui.ColorSwatch(ParseColor(cc.StartColorHex), 20f);
+                if (ui.ColorSwatch(ParseColor(cc.StartColorHex), 20f, clickable: true))
+                {
+                    ui.ColorPicker.Toggle("combo_solid", cc.StartColorHex);
+                }
                 GUILayout.Space(4f);
                 string solidHex = GUILayout.TextField(cc.StartColorHex ?? "#FFFFFF", theme.InputField, GUILayout.Width(96f));
                 if (solidHex != cc.StartColorHex) cc.StartColorHex = solidHex;
                 GUILayout.FlexibleSpace();
                 GUILayout.EndHorizontal();
+
+                string pickedSolid = cc.StartColorHex;
+                if (ui.ColorPicker.DrawIfOpen("combo_solid", theme, ref pickedSolid)) cc.StartColorHex = pickedSolid;
             }
 
             GUILayout.Box(GUIContent.none, theme.Divider, GUILayout.ExpandWidth(true));
@@ -581,7 +623,7 @@ namespace BetterAdofai.Modules.Display
                 _viewsDirty = true;
             }
 
-            int newSize = DrawFontSizeSlider(theme, Loc.T("display.item.font_size"), cc.FontSize, 14, 96, labelWidth);
+            int newSize = DrawFontSizeSlider(theme, Loc.T("display.item.font_size"), cc.FontSize, 14, 128, labelWidth);
             if (newSize != cc.FontSize)
             {
                 cc.FontSize = newSize;
@@ -820,6 +862,7 @@ namespace BetterAdofai.Modules.Display
             }
 
             // 특정 글씨만 색상을 입히는 부분 색상 도구
+            string partialPickerId = $"item_{index}_partial";
             GUILayout.BeginHorizontal();
             GUILayout.Label(Loc.T("display.item.partial_color"), theme.RowDesc, GUILayout.Width(labelWidth));
             for (int c = 0; c < PartialColorSwatches.Length; c++)
@@ -833,6 +876,12 @@ namespace BetterAdofai.Modules.Display
                 GUILayout.Space(4f);
             }
 
+            GUILayout.Space(2f);
+            if (ui.ColorSwatch(ParseColor(_partialColorHex), 18f, clickable: true))
+            {
+                ui.ColorPicker.Toggle(partialPickerId, _partialColorHex);
+            }
+            GUILayout.Space(4f);
             string nextPartialHex = GUILayout.TextField(_partialColorHex ?? "#58A6FF", theme.InputField, GUILayout.Width(76f));
             if (nextPartialHex != _partialColorHex)
             {
@@ -854,6 +903,8 @@ namespace BetterAdofai.Modules.Display
             }
             GUILayout.FlexibleSpace();
             GUILayout.EndHorizontal();
+
+            ui.ColorPicker.DrawIfOpen(partialPickerId, theme, ref _partialColorHex);
 
             GUILayout.Space(4f);
 
@@ -889,9 +940,13 @@ namespace BetterAdofai.Modules.Display
                 _viewsDirty = true;
             }
 
+            string itemColorPickerId = $"item_{index}_color";
             GUILayout.BeginHorizontal();
             GUILayout.Label(Loc.T("display.item.color"), theme.RowName, GUILayout.Width(labelWidth));
-            ui.ColorSwatch(ParseColor(item.ColorHex), 20f);
+            if (ui.ColorSwatch(ParseColor(item.ColorHex), 20f, clickable: true))
+            {
+                ui.ColorPicker.Toggle(itemColorPickerId, item.ColorHex);
+            }
             GUILayout.Space(4f);
             string hex = GUILayout.TextField(item.ColorHex ?? "#FFFFFF", theme.InputField, GUILayout.Width(96f));
             if (hex != item.ColorHex)
@@ -919,6 +974,31 @@ namespace BetterAdofai.Modules.Display
             }
             GUILayout.FlexibleSpace();
             GUILayout.EndHorizontal();
+
+            string pickedItemHex = item.ColorHex;
+            if (ui.ColorPicker.DrawIfOpen(itemColorPickerId, theme, ref pickedItemHex))
+            {
+                item.ColorHex = pickedItemHex;
+                _viewsDirty = true;
+            }
+        }
+
+        private void ToggleLayoutEditor()
+        {
+            if (_editor.IsEditing)
+            {
+                _editor.Exit(true, OverlayRoot, _views, MarkViewsDirty);
+            }
+            else
+            {
+                _editor.Enter(
+                    OverlayRoot,
+                    Settings.Items,
+                    _views,
+                    FontManager.GetTmpFont(GetGlobalFontId()),
+                    Settings.ComboCounter,
+                    _comboCounter);
+            }
         }
 
         private void ApplyPartialColorToItem(DisplayItem item, int index, string hex)

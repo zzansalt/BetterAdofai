@@ -146,7 +146,7 @@ namespace BetterAdofai.UI
                 fontStyle = FontStyle.Normal,
                 alignment = TextAnchor.MiddleCenter,
                 padding = new RectOffset(6, 6, 2, 2),
-                margin = new RectOffset(4, 0, 2, 0),
+                margin = new RectOffset(0, 0, 0, 0),
                 border = new RectOffset(6, 6, 6, 6)
             };
             BetaBadge.normal.background = MakeRoundedTexture(betaBg, 5, betaBorder, 1f);

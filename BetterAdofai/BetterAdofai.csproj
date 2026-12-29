@@ -155,6 +155,7 @@
         <Compile Include="Modules\Replay\ReplayStorage.cs"/>
         <Compile Include="Modules\Replay\ReplayVideoExporter.cs"/>
         <Compile Include="Properties\AssemblyInfo.cs"/>
+        <Compile Include="UI\ColorPickerPanel.cs"/>
         <Compile Include="UI\OverlayManager.cs"/>
         <Compile Include="UI\SettingsTheme.cs"/>
         <Compile Include="UI\SettingsWindow.cs"/>

@@ -155,13 +155,14 @@ namespace BetterAdofai.Modules.Display
         public ComboMode Mode { get; set; } = ComboMode.Perfect;
         public bool AnimationEnabled { get; set; } = true;
         public bool ShowLabel { get; set; } = true;
+        public string LabelText { get; set; } = "COMBO";
         public bool GradientEnabled { get; set; } = true;
         public string StartColorHex { get; set; } = "#FFFFFF";
         public string MidColorHex { get; set; } = "#58A6FF";
         public string EndColorHex { get; set; } = "#F06449";
         public float OffsetX { get; set; }
         public float OffsetY { get; set; } = -56f;
-        public int FontSize { get; set; } = 44;
+        public int FontSize { get; set; } = 60;
         public bool Outline { get; set; } = true;
         public bool Shadow { get; set; } = true;
 
@@ -170,13 +171,14 @@ namespace BetterAdofai.Modules.Display
             Mode = ComboMode.Perfect;
             AnimationEnabled = true;
             ShowLabel = true;
+            LabelText = "COMBO";
             GradientEnabled = true;
             StartColorHex = "#FFFFFF";
             MidColorHex = "#58A6FF";
             EndColorHex = "#F06449";
             OffsetX = 0f;
             OffsetY = -56f;
-            FontSize = 44;
+            FontSize = 60;
             Outline = true;
             Shadow = true;
         }

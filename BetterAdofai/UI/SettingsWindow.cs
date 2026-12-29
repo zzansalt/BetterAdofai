@@ -20,6 +20,7 @@ namespace BetterAdofai.UI
         private static readonly string[] AccentPresets = { "#58A6FF", "#F06449", "#4CC38A", "#7C8CFF" };
 
         private readonly SettingsTheme _theme = new SettingsTheme();
+        private readonly ColorPickerPanel _colorPicker = new ColorPickerPanel();
         private readonly HashSet<string> _expandedModules = new HashSet<string>();
         private readonly List<string> _filteredFontIds = new List<string>(128);
         private readonly List<string> _filteredFontLabels = new List<string>(128);
@@ -33,6 +34,7 @@ namespace BetterAdofai.UI
         private bool _updateBannerDismissed;
 
         public SettingsTheme Theme => _theme;
+        public ColorPickerPanel ColorPicker => _colorPicker;
         public Action<string> OnFontChanged { get; set; }
         public Action OnSettingsChanged { get; set; }
 
@@ -86,8 +88,28 @@ namespace BetterAdofai.UI
             if (!string.IsNullOrEmpty(badge))
             {
                 GUILayout.BeginHorizontal();
-                GUILayout.Label(name, nameStyle, GUILayout.ExpandWidth(false));
-                GUILayout.Label(badge, _theme.BetaBadge, GUILayout.ExpandWidth(false));
+                var nameContent = new GUIContent(name);
+                var badgeContent = new GUIContent(badge);
+                Vector2 nameSize = nameStyle.CalcSize(nameContent);
+                Vector2 badgeSize = _theme.BetaBadge.CalcSize(badgeContent);
+                float slotH = Mathf.Max(nameSize.y, badgeSize.y);
+
+                GUILayout.Label(nameContent, nameStyle, GUILayout.ExpandWidth(false));
+                Rect nameRect = GUILayoutUtility.GetLastRect();
+                Rect badgeSlot = GUILayoutUtility.GetRect(
+                    badgeSize.x + 6f,
+                    slotH,
+                    GUILayout.Width(badgeSize.x + 6f),
+                    GUILayout.Height(slotH));
+                if (Event.current != null && Event.current.type == EventType.Repaint)
+                {
+                    Rect badgeRect = new Rect(
+                        badgeSlot.x + 6f,
+                        nameRect.y + (nameRect.height - badgeSize.y) * 0.5f,
+                        badgeSize.x,
+                        badgeSize.y);
+                    _theme.BetaBadge.Draw(badgeRect, badgeContent, false, false, false, false);
+                }
                 GUILayout.FlexibleSpace();
                 GUILayout.EndHorizontal();
             }
@@ -260,6 +282,12 @@ namespace BetterAdofai.UI
             }
 
             GUILayout.Space(4f);
+            Color currentAccent = ColorUtility.TryParseHtmlString(_accentEdit, out Color ac) ? ac : new Color(0.486f, 0.549f, 1f, 1f);
+            if (ColorSwatch(currentAccent, 20f, clickable: true))
+            {
+                _colorPicker.Toggle("general_accent", _accentEdit);
+            }
+            GUILayout.Space(4f);
             string nextAccent = GUILayout.TextField(_accentEdit, _theme.InputField, GUILayout.Width(96f));
             if (nextAccent != _accentEdit)
             {
@@ -275,9 +303,18 @@ namespace BetterAdofai.UI
             {
                 _accentEdit = "#7C8CFF";
                 general.AccentHex = "#7C8CFF";
+                _colorPicker.Close();
                 OnSettingsChanged?.Invoke();
             }
             EndRow();
+
+            string pickedAccent = _accentEdit;
+            if (_colorPicker.DrawIfOpen("general_accent", _theme, ref pickedAccent))
+            {
+                _accentEdit = pickedAccent;
+                general.AccentHex = pickedAccent;
+                OnSettingsChanged?.Invoke();
+            }
             GUILayout.EndVertical();
         }
 
@@ -575,6 +612,7 @@ namespace BetterAdofai.UI
 
         public void Dispose()
         {
+            _colorPicker.Dispose();
             _theme.Dispose();
         }
     }

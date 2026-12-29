@@ -36,6 +36,11 @@ namespace BetterAdofai.Modules.Display
 
         private readonly Dictionary<DisplayItem, EditSnapshot> _backups = new Dictionary<DisplayItem, EditSnapshot>();
 
+        private ComboCounterSettings _comboSettings;
+        private ComboCounterView _comboView;
+        private EditSnapshot _comboBackup;
+        private bool _hasComboBackup;
+
         private bool _wasUmmOpen;
         private GameObject _overlayObject;
         private Image _saveButtonImage;
@@ -51,6 +56,7 @@ namespace BetterAdofai.Modules.Display
         private Texture2D _roundedFrameTex;
 
         private DisplayView _draggingView;
+        private bool _draggingCombo;
         private bool _isResizing;
         private Vector2 _dragStartLocalMouse;
         private Vector2 _dragStartOffset;
@@ -58,7 +64,13 @@ namespace BetterAdofai.Modules.Display
 
         public bool IsEditing { get; private set; }
 
-        public void Enter(RectTransform overlayRoot, List<DisplayItem> items, List<DisplayView> views, TMP_FontAsset uiFont)
+        public void Enter(
+            RectTransform overlayRoot,
+            List<DisplayItem> items,
+            List<DisplayView> views,
+            TMP_FontAsset uiFont,
+            ComboCounterSettings comboSettings = null,
+            ComboCounterView comboView = null)
         {
             if (IsEditing || overlayRoot == null)
             {
@@ -76,9 +88,22 @@ namespace BetterAdofai.Modules.Display
                 };
             }
 
+            _comboSettings = comboSettings;
+            _comboView = comboView;
+            _hasComboBackup = comboSettings != null;
+            if (_hasComboBackup)
+            {
+                _comboBackup = new EditSnapshot
+                {
+                    Offset = new Vector2(comboSettings.OffsetX, comboSettings.OffsetY),
+                    FontSize = comboSettings.FontSize
+                };
+            }
+
             IsEditing = true;
             DisplayModule.IsEditingOverlay = true;
             _draggingView = null;
+            _draggingCombo = false;
             _isResizing = false;
 
             overlayRoot.gameObject.SetActive(true);
@@ -89,6 +114,8 @@ namespace BetterAdofai.Modules.Display
             {
                 AttachEditBox(views[i]);
             }
+
+            AttachComboEditBox();
 
             // 편집 중 UMM 창이 클릭을 가로채지 않도록 숨기고 종료 시 복원합니다.
             _wasUmmOpen = UnityModManager.UI.Instance != null && UnityModManager.UI.Instance.Opened;
@@ -113,6 +140,13 @@ namespace BetterAdofai.Modules.Display
                     pair.Key.OffsetY = pair.Value.Offset.y;
                     pair.Key.FontSize = pair.Value.FontSize;
                 }
+
+                if (_hasComboBackup && _comboSettings != null)
+                {
+                    _comboSettings.OffsetX = _comboBackup.Offset.x;
+                    _comboSettings.OffsetY = _comboBackup.Offset.y;
+                    _comboSettings.FontSize = _comboBackup.FontSize;
+                }
             }
             else
             {
@@ -121,6 +155,7 @@ namespace BetterAdofai.Modules.Display
 
             _backups.Clear();
             _draggingView = null;
+            _draggingCombo = false;
             _isResizing = false;
             IsEditing = false;
             DisplayModule.IsEditingOverlay = false;
@@ -135,6 +170,17 @@ namespace BetterAdofai.Modules.Display
                     views[i].ResizeHandle = null;
                 }
             }
+
+            if (_comboView != null && _comboView.EditBox != null)
+            {
+                UnityEngine.Object.Destroy(_comboView.EditBox.gameObject);
+                _comboView.EditBox = null;
+                _comboView.ResizeHandle = null;
+            }
+
+            _comboSettings = null;
+            _comboView = null;
+            _hasComboBackup = false;
 
             if (_overlayObject != null)
             {
@@ -165,7 +211,41 @@ namespace BetterAdofai.Modules.Display
             if (IsEditing && _overlayObject != null)
             {
                 _overlayObject.transform.SetAsFirstSibling();
+                AttachComboEditBox();
             }
+        }
+
+        public void AttachComboEditBox()
+        {
+            if (_comboView == null || _comboSettings == null || !_comboSettings.Enabled ||
+                _comboView.RootRect == null || _comboView.EditBox != null)
+            {
+                return;
+            }
+
+            EnsureSprites();
+
+            Image boxImg = CreatePanel(_comboView.RootRect, "EditBox", BoxNormalColor, sprite: _roundedFrameSprite);
+            boxImg.transform.SetAsFirstSibling();
+
+            RectTransform boxRect = boxImg.rectTransform;
+            Vector2 anchor = new Vector2(0.5f, 1f);
+            boxRect.anchorMin = anchor;
+            boxRect.anchorMax = anchor;
+            boxRect.pivot = anchor;
+            boxRect.anchoredPosition = Vector2.zero;
+            boxRect.sizeDelta = _comboView.GetEditHitSize();
+
+            Image handleImg = CreatePanel(boxRect, "ResizeHandle", HandleNormalColor, sprite: _roundedFillSprite);
+            RectTransform handleRect = handleImg.rectTransform;
+            handleRect.anchorMin = new Vector2(1f, 0f);
+            handleRect.anchorMax = new Vector2(1f, 0f);
+            handleRect.pivot = new Vector2(1f, 0f);
+            handleRect.anchoredPosition = new Vector2(-2f, 2f);
+            handleRect.sizeDelta = new Vector2(16f, 16f);
+
+            _comboView.EditBox = boxImg;
+            _comboView.ResizeHandle = handleImg;
         }
 
         public void AttachEditBox(DisplayView view)
@@ -228,6 +308,11 @@ namespace BetterAdofai.Modules.Display
                 }
             }
 
+            if (IsComboEditable())
+            {
+                _comboView.EditBox.rectTransform.sizeDelta = _comboView.GetEditHitSize();
+            }
+
             Vector2 screenPos = Input.mousePosition;
 
             UpdateToolbarHover(screenPos);
@@ -250,22 +335,38 @@ namespace BetterAdofai.Modules.Display
                 TryBeginDrag(overlayRoot, views, screenPos);
             }
 
-            if (_draggingView != null && Input.GetMouseButton(0))
+            if ((_draggingView != null || _draggingCombo) && Input.GetMouseButton(0))
             {
                 ContinueDrag(overlayRoot, views, screenPos);
             }
 
-            if (_draggingView != null && Input.GetMouseButtonUp(0))
+            if ((_draggingView != null || _draggingCombo) && Input.GetMouseButtonUp(0))
             {
                 EndDrag();
             }
         }
 
+        private bool IsComboEditable()
+        {
+            return _comboSettings != null && _comboSettings.Enabled &&
+                   _comboView != null && _comboView.RootObject != null &&
+                   _comboView.RootObject.activeSelf && _comboView.EditBox != null;
+        }
+
         private void HandleScrollResize(List<DisplayView> views, Vector2 screenPos)
         {
             float scrollY = Input.mouseScrollDelta.y;
-            if (Mathf.Abs(scrollY) <= 0.01f || _draggingView != null)
+            if (Mathf.Abs(scrollY) <= 0.01f || _draggingView != null || _draggingCombo)
             {
+                return;
+            }
+
+            if (IsComboEditable() &&
+                RectTransformUtility.RectangleContainsScreenPoint(_comboView.EditBox.rectTransform, screenPos, null))
+            {
+                _comboView.ApplyLiveFontSize(_comboSettings, _comboSettings.FontSize + (scrollY > 0f ? 2 : -2));
+                _comboView.EditBox.rectTransform.sizeDelta = _comboView.GetEditHitSize();
+                SetStatus(Loc.F("display.edit_resizing", Loc.T("display.subtab.combo"), _comboSettings.FontSize));
                 return;
             }
 
@@ -288,6 +389,31 @@ namespace BetterAdofai.Modules.Display
 
         private void TryBeginDrag(RectTransform overlayRoot, List<DisplayView> views, Vector2 screenPos)
         {
+            if (IsComboEditable())
+            {
+                if (_comboView.ResizeHandle != null &&
+                    RectTransformUtility.RectangleContainsScreenPoint(_comboView.ResizeHandle.rectTransform, screenPos, null))
+                {
+                    _draggingCombo = true;
+                    _isResizing = true;
+                    RectTransformUtility.ScreenPointToLocalPointInRectangle(overlayRoot, screenPos, null, out _dragStartLocalMouse);
+                    _dragStartFontSize = _comboSettings.FontSize;
+                    _comboView.ResizeHandle.color = HandleActiveColor;
+                    _comboView.EditBox.color = BoxResizeColor;
+                    return;
+                }
+
+                if (RectTransformUtility.RectangleContainsScreenPoint(_comboView.EditBox.rectTransform, screenPos, null))
+                {
+                    _draggingCombo = true;
+                    _isResizing = false;
+                    RectTransformUtility.ScreenPointToLocalPointInRectangle(overlayRoot, screenPos, null, out _dragStartLocalMouse);
+                    _dragStartOffset = new Vector2(_comboSettings.OffsetX, _comboSettings.OffsetY);
+                    _comboView.EditBox.color = BoxDragColor;
+                    return;
+                }
+            }
+
             for (int i = views.Count - 1; i >= 0; i--)
             {
                 var view = views[i];
@@ -325,6 +451,48 @@ namespace BetterAdofai.Modules.Display
             RectTransformUtility.ScreenPointToLocalPointInRectangle(overlayRoot, screenPos, null, out Vector2 currentLocalMouse);
             Vector2 delta = currentLocalMouse - _dragStartLocalMouse;
 
+            if (_draggingCombo && _comboSettings != null && _comboView != null)
+            {
+                if (_isResizing)
+                {
+                    int nextSize = _dragStartFontSize + Mathf.RoundToInt((delta.x - delta.y) * 0.25f);
+                    _comboView.ApplyLiveFontSize(_comboSettings, nextSize);
+                    if (_comboView.EditBox != null)
+                    {
+                        _comboView.EditBox.rectTransform.sizeDelta = _comboView.GetEditHitSize();
+                    }
+                    SetStatus(Loc.F("display.edit_resizing", Loc.T("display.subtab.combo"), _comboSettings.FontSize));
+                    return;
+                }
+
+                Vector2 comboOffset = _dragStartOffset + delta;
+                bool noSnap = Input.GetKey(KeyCode.LeftAlt) || Input.GetKey(KeyCode.RightAlt);
+                if (!noSnap)
+                {
+                    comboOffset = ApplyAlignmentSnapForBounds(
+                        overlayRoot,
+                        views,
+                        movingView: null,
+                        movingCombo: true,
+                        candidateOffset: comboOffset,
+                        anchor: new Vector2(0.5f, 1f),
+                        size: _comboView.GetEditHitSize(),
+                        out float? sx,
+                        out float? sy);
+                    UpdateSnapGuideLines(sx, sy);
+                }
+                else
+                {
+                    UpdateSnapGuideLines(null, null);
+                }
+
+                _comboSettings.OffsetX = Mathf.Round(comboOffset.x);
+                _comboSettings.OffsetY = Mathf.Round(comboOffset.y);
+                _comboView.RootRect.anchoredPosition = new Vector2(_comboSettings.OffsetX, _comboSettings.OffsetY);
+                SetStatus(Loc.F("display.edit_moving", Loc.T("display.subtab.combo"), _comboSettings.OffsetX, _comboSettings.OffsetY));
+                return;
+            }
+
             if (_isResizing)
             {
                 int nextSize = _dragStartFontSize + Mathf.RoundToInt((delta.x - delta.y) * 0.25f);
@@ -337,7 +505,16 @@ namespace BetterAdofai.Modules.Display
             bool disableSnap = Input.GetKey(KeyCode.LeftAlt) || Input.GetKey(KeyCode.RightAlt);
             if (!disableSnap)
             {
-                newOffset = ApplyAlignmentSnap(overlayRoot, views, _draggingView, newOffset, out float? snappedX, out float? snappedY);
+                newOffset = ApplyAlignmentSnapForBounds(
+                    overlayRoot,
+                    views,
+                    movingView: _draggingView,
+                    movingCombo: false,
+                    candidateOffset: newOffset,
+                    anchor: DisplayModule.GetAnchorVector(_draggingView.Item.Anchor),
+                    size: GetViewHitSize(_draggingView),
+                    out float? snappedX,
+                    out float? snappedY);
                 UpdateSnapGuideLines(snappedX, snappedY);
             }
             else
@@ -353,18 +530,35 @@ namespace BetterAdofai.Modules.Display
 
         private void EndDrag()
         {
-            if (_draggingView.EditBox != null)
+            if (_draggingView != null)
             {
-                _draggingView.EditBox.color = BoxNormalColor;
+                if (_draggingView.EditBox != null)
+                {
+                    _draggingView.EditBox.color = BoxNormalColor;
+                }
+
+                if (_draggingView.ResizeHandle != null)
+                {
+                    _draggingView.ResizeHandle.color = HandleNormalColor;
+                }
             }
 
-            if (_draggingView.ResizeHandle != null)
+            if (_draggingCombo && _comboView != null)
             {
-                _draggingView.ResizeHandle.color = HandleNormalColor;
+                if (_comboView.EditBox != null)
+                {
+                    _comboView.EditBox.color = BoxNormalColor;
+                }
+
+                if (_comboView.ResizeHandle != null)
+                {
+                    _comboView.ResizeHandle.color = HandleNormalColor;
+                }
             }
 
             UpdateSnapGuideLines(null, null);
             _draggingView = null;
+            _draggingCombo = false;
             _isResizing = false;
             SetStatus(Loc.T("display.edit_hint"));
         }
@@ -420,15 +614,16 @@ namespace BetterAdofai.Modules.Display
 
         private void UpdateToolbarHover(Vector2 screenPos)
         {
+            bool dragging = _draggingView != null || _draggingCombo;
             if (_saveButtonImage != null && _saveButtonRect != null)
             {
-                bool hovered = _draggingView == null && RectTransformUtility.RectangleContainsScreenPoint(_saveButtonRect, screenPos, null);
+                bool hovered = !dragging && RectTransformUtility.RectangleContainsScreenPoint(_saveButtonRect, screenPos, null);
                 _saveButtonImage.color = hovered ? SaveHoverColor : SaveNormalColor;
             }
 
             if (_cancelButtonImage != null && _cancelButtonRect != null)
             {
-                bool hovered = _draggingView == null && RectTransformUtility.RectangleContainsScreenPoint(_cancelButtonRect, screenPos, null);
+                bool hovered = !dragging && RectTransformUtility.RectangleContainsScreenPoint(_cancelButtonRect, screenPos, null);
                 _cancelButtonImage.color = hovered ? CancelHoverColor : CancelNormalColor;
             }
         }
@@ -482,11 +677,14 @@ namespace BetterAdofai.Modules.Display
             return img;
         }
 
-        private static Vector2 ApplyAlignmentSnap(
+        private Vector2 ApplyAlignmentSnapForBounds(
             RectTransform overlayRoot,
             List<DisplayView> views,
-            DisplayView moving,
+            DisplayView movingView,
+            bool movingCombo,
             Vector2 candidateOffset,
+            Vector2 anchor,
+            Vector2 size,
             out float? snappedX,
             out float? snappedY)
         {
@@ -494,7 +692,7 @@ namespace BetterAdofai.Modules.Display
             snappedX = null;
             snappedY = null;
 
-            Rect movingRect = GetLocalBounds(overlayRoot, moving, candidateOffset);
+            Rect movingRect = ComputeLocalBounds(overlayRoot, anchor, size, candidateOffset);
             float[] movingXs = { movingRect.xMin, movingRect.center.x, movingRect.xMax };
             float[] movingYs = { movingRect.yMin, movingRect.center.y, movingRect.yMax };
 
@@ -509,19 +707,28 @@ namespace BetterAdofai.Modules.Display
             for (int i = 0; i < views.Count; i++)
             {
                 var other = views[i];
-                if (other == moving || !other.GameObject.activeSelf)
+                if (other == movingView || !other.GameObject.activeSelf)
                 {
                     continue;
                 }
 
-                Rect otherRect = GetLocalBounds(overlayRoot, other, new Vector2(other.Item.OffsetX, other.Item.OffsetY));
-                CheckSnapAxis(movingXs, otherRect.xMin, ref bestDx, ref snappedX);
-                CheckSnapAxis(movingXs, otherRect.center.x, ref bestDx, ref snappedX);
-                CheckSnapAxis(movingXs, otherRect.xMax, ref bestDx, ref snappedX);
+                Rect otherRect = ComputeLocalBounds(
+                    overlayRoot,
+                    DisplayModule.GetAnchorVector(other.Item.Anchor),
+                    GetViewHitSize(other),
+                    new Vector2(other.Item.OffsetX, other.Item.OffsetY));
+                CheckSnapRect(movingXs, movingYs, otherRect, ref bestDx, ref bestDy, ref snappedX, ref snappedY);
+            }
 
-                CheckSnapAxis(movingYs, otherRect.yMin, ref bestDy, ref snappedY);
-                CheckSnapAxis(movingYs, otherRect.center.y, ref bestDy, ref snappedY);
-                CheckSnapAxis(movingYs, otherRect.yMax, ref bestDy, ref snappedY);
+            // 콤보 카운터가 활성화되어 있으면 다른 항목의 스냅 대상으로도 포함
+            if (!movingCombo && IsComboEditable())
+            {
+                Rect comboRect = ComputeLocalBounds(
+                    overlayRoot,
+                    new Vector2(0.5f, 1f),
+                    _comboView.GetEditHitSize(),
+                    new Vector2(_comboSettings.OffsetX, _comboSettings.OffsetY));
+                CheckSnapRect(movingXs, movingYs, comboRect, ref bestDx, ref bestDy, ref snappedX, ref snappedY);
             }
 
             if (snappedX.HasValue)
@@ -537,6 +744,24 @@ namespace BetterAdofai.Modules.Display
             return candidateOffset;
         }
 
+        private static void CheckSnapRect(
+            float[] movingXs,
+            float[] movingYs,
+            Rect otherRect,
+            ref float bestDx,
+            ref float bestDy,
+            ref float? snappedX,
+            ref float? snappedY)
+        {
+            CheckSnapAxis(movingXs, otherRect.xMin, ref bestDx, ref snappedX);
+            CheckSnapAxis(movingXs, otherRect.center.x, ref bestDx, ref snappedX);
+            CheckSnapAxis(movingXs, otherRect.xMax, ref bestDx, ref snappedX);
+
+            CheckSnapAxis(movingYs, otherRect.yMin, ref bestDy, ref snappedY);
+            CheckSnapAxis(movingYs, otherRect.center.y, ref bestDy, ref snappedY);
+            CheckSnapAxis(movingYs, otherRect.yMax, ref bestDy, ref snappedY);
+        }
+
         private static void CheckSnapAxis(float[] movingPoints, float target, ref float bestDelta, ref float? snappedTarget)
         {
             for (int i = 0; i < movingPoints.Length; i++)
@@ -550,12 +775,9 @@ namespace BetterAdofai.Modules.Display
             }
         }
 
-        private static Rect GetLocalBounds(RectTransform overlayRoot, DisplayView view, Vector2 offset)
+        private static Rect ComputeLocalBounds(RectTransform overlayRoot, Vector2 anchor, Vector2 size, Vector2 offset)
         {
             Rect canvasRect = overlayRoot.rect;
-            Vector2 anchor = DisplayModule.GetAnchorVector(view.Item.Anchor);
-            Vector2 size = GetViewHitSize(view);
-
             float pivotX = canvasRect.xMin + canvasRect.width * anchor.x + offset.x;
             float pivotY = canvasRect.yMin + canvasRect.height * anchor.y + offset.y;
 
