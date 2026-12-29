@@ -92,22 +92,24 @@ namespace BetterAdofai.UI
                 var badgeContent = new GUIContent(badge);
                 Vector2 nameSize = nameStyle.CalcSize(nameContent);
                 Vector2 badgeSize = _theme.BetaBadge.CalcSize(badgeContent);
-                float slotH = Mathf.Max(nameSize.y, badgeSize.y);
+                float badgeW = Mathf.Ceil(badgeSize.x) + 4f;
+                float badgeH = Mathf.Ceil(badgeSize.y);
+                float slotH = Mathf.Max(Mathf.Ceil(nameSize.y), badgeH);
 
                 GUILayout.Label(nameContent, nameStyle, GUILayout.ExpandWidth(false));
                 Rect nameRect = GUILayoutUtility.GetLastRect();
                 Rect badgeSlot = GUILayoutUtility.GetRect(
-                    badgeSize.x + 6f,
+                    badgeW + 6f,
                     slotH,
-                    GUILayout.Width(badgeSize.x + 6f),
+                    GUILayout.Width(badgeW + 6f),
                     GUILayout.Height(slotH));
                 if (Event.current != null && Event.current.type == EventType.Repaint)
                 {
                     Rect badgeRect = new Rect(
-                        badgeSlot.x + 6f,
-                        nameRect.y + (nameRect.height - badgeSize.y) * 0.5f,
-                        badgeSize.x,
-                        badgeSize.y);
+                        Mathf.Round(badgeSlot.x + 6f),
+                        Mathf.Round(nameRect.y + (nameRect.height - badgeH) * 0.5f),
+                        badgeW,
+                        badgeH);
                     _theme.BetaBadge.Draw(badgeRect, badgeContent, false, false, false, false);
                 }
                 GUILayout.FlexibleSpace();

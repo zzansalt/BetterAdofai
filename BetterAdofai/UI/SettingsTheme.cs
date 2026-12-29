@@ -147,8 +147,10 @@ namespace BetterAdofai.UI
             {
                 fontSize = Mathf.Max(9, clampedSize - 4),
                 fontStyle = FontStyle.Normal,
+                wordWrap = false,
+                clipping = TextClipping.Overflow,
                 alignment = TextAnchor.MiddleCenter,
-                padding = new RectOffset(6, 6, 2, 2),
+                padding = new RectOffset(7, 7, 2, 2),
                 margin = new RectOffset(0, 0, 0, 0),
                 border = new RectOffset(6, 6, 6, 6)
             };
