@@ -2,7 +2,7 @@
     "Id": "BetterAdofai",
     "DisplayName": "BetterAdofai",
     "Author": "zzansalt",
-    "Version": "1.0.2",
+    "Version": "1.0.3",
     "AssemblyName": "BetterAdofai.dll",
     "EntryMethod": "BetterAdofai.Main.Load",
     "HomePage": "https://github.com/zzansalt/BetterAdofai",
